@@ -2,24 +2,27 @@
 
 A small command-line tool for practicing Codeforces problems locally:
 
-- **`cf fetch <url>`** downloads a problem and saves its statement as Markdown, plus its sample input and expected output.
+- **`cf fetch <url>`** downloads a problem and saves its statement as Markdown, plus its sample input and expected output. It also becomes the **current problem**.
+- **`cf list`** shows every problem you've fetched, with its solution files and last test result.
 - **`cf test [solution]`** runs your solution on every sample and every custom test, and checks its output against the expected one.
 - **`cf addtest <name>`** adds your own test case next to the samples.
 - **`cf rerate`** moves problems out of `unrated/` once Codeforces has given them a rating.
 
 ```
 $ uv run cf fetch https://codeforces.com/problemset/problem/4/A
-Saved 4A. Watermelon (rating 800, 1 sample(s))
-  -> 800/4A_Watermelon
+Saved 4A. Watermelon (rating 800, 1 sample(s)): 800/4A_Watermelon
+Current problem: 4A. `uv run cf test` and `uv run cf addtest` now use it from any folder.
 
-$ cd 800/4A_Watermelon && uv run cf test
+$ uv run cf test
 4A. Watermelon  ·  rating 800  ·  time limit 1 s
-Solution: main.py (Python)
+Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 
-[OK]  sample    22 ms
+[OK]  sample    25 ms
 
 1/1 passed
 ```
+
+You don't need to `cd` into the problem folder: commands use the [current problem](#the-current-problem), which is the last one you fetched.
 
 See the [4A Watermelon walkthrough](#walkthrough-4a-watermelon) for a full example, including a bug the sample doesn't catch.
 
@@ -46,7 +49,7 @@ uv sync              # creates .venv and installs the `cf` command into it
 uv run cf --help
 ```
 
-Run every command through `uv run cf …`. It works from any folder inside the repo, including a problem folder. If you'd rather type plain `cf`, activate the environment first with `source .venv/bin/activate`.
+Run every command through `uv run cf …`. It works from any folder inside the repo, including a problem folder. Problems are always saved under the repo root, the nearest folder above you that has `pyproject.toml` or `.cf_state.json`. If you'd rather type plain `cf`, activate the environment first with `source .venv/bin/activate`.
 
 ## Project layout
 
@@ -55,8 +58,10 @@ Run every command through `uv run cf …`. It works from any folder inside the r
 ├── pyproject.toml        # uv project + `cf` entry point
 ├── uv.lock
 ├── .python-version
+├── .cf_state.json        # current problem + last test results (created by cf, git-ignored)
 ├── cli/
-│   ├── main.py           # argument parsing, output formatting
+│   ├── main.py           # argument parsing, command output
+│   ├── workspace.py      # repo root, current problem, `cf list`, finding a command's problem
 │   ├── fetch.py          # URL parsing, Codeforces API, HTML → Markdown, file writing
 │   ├── runner.py         # finding tests, compiling/running solutions, comparing output
 │   ├── report.py         # the `cf test` output (verdicts, diffs, summary)
@@ -70,6 +75,51 @@ Run every command through `uv run cf …`. It works from any folder inside the r
 ```
 
 ---
+
+## The current problem
+
+Every `cf fetch` makes the fetched problem the **current problem**. `cf test` and `cf addtest` then work on it from any folder in the repo, so there's no `cd`-ing into `800/4A_Watermelon/` and no long paths to type.
+
+A command picks its problem using the first rule that applies:
+
+| # | Rule | Example | Header note |
+|---|------|---------|-------------|
+| 1 | **You name it**: a problem code, a folder or a file path | `cf test 4A`, `cf addtest -p 4A …`, `cf test 800/4A_Watermelon/brute.py` | none |
+| 2 | **You're inside a problem folder** | `cd 800/4A_Watermelon && cf test` | `this folder` |
+| 3 | **Otherwise, the current problem** (last fetched) | `cf test` from the repo root | `current problem` |
+
+The `cf test` header shows which rule was used (`Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem`), so you always know what ran.
+
+- **Switch back to an older problem:** fetch it again. `cf fetch` on a problem you already have downloads nothing; it only makes that problem current again (and moves it if it has since been rated).
+- **Test another file of the current problem:** give its name. `cf test brute.py` runs `brute.py` in the current problem's folder. Add `-p 12A` to pick another problem's file.
+- **Where it's stored:** `.cf_state.json` in the repo root. Git ignores it, since it's personal state. Deleting it is harmless: you only lose the current problem and the last-test column of `cf list`.
+
+## `cf list`: see what you've fetched
+
+```bash
+uv run cf list [--root DIR]
+```
+
+```
+$ uv run cf list
+   problem  name                        rating  solution           tests        last test
+   4A       Watermelon                     800  main.py            5 (4 yours)  4/5 passed
+*  12A      Super Agent                    800  brute.py, main.py  4 (2 yours)  4/4 passed
+   2297F    Left Right, Right Left...  unrated  -                  1            not run
+
+3 problem(s), 1 passing all their tests
+* current problem: 12A (800/12A_Super_Agent), used when you don't name one
+```
+
+Problems are sorted by rating (unrated last), then by code. `*` marks the current problem.
+
+| Column | Meaning |
+|--------|---------|
+| `solution` | Solution files in the folder (`.py`, `.cpp`, `.c`, `.java`, `.js`); `-` if you haven't started. |
+| `tests` | Number of tests; `(N yours)` counts the ones you added with `cf addtest`. |
+| `last test` | Result of the last full `cf test` run. It shows `main.*` if that was tested, otherwise the most recently tested file, named in brackets. Green means all passed, red means some failed. Yellow **`outdated: re-run`** means the solution or the tests changed after that run. `not run` means it was never tested. |
+
+`cf test --only NAME` runs only part of the tests, so it doesn't update `last test`.
 
 ## `cf fetch`: download a problem
 
@@ -85,7 +135,7 @@ https://codeforces.com/contest/1950/problem/B
 https://codeforces.com/gym/100001/problem/A
 ```
 
-The problem goes into `<rating>/<contestId><index>_<Name>/`, relative to the current directory unless you pass `--root`:
+The problem goes into `<rating>/<contestId><index>_<Name>/` under the repo root (or `--root DIR`), wherever you run the command from. It then becomes the [current problem](#the-current-problem).
 
 | File | Contents |
 |------|----------|
@@ -99,21 +149,26 @@ The **rating folder** is the problem's difficulty, e.g. `800` or `1500`. It come
 
 Codeforces rates a contest's problems only **a few days after the contest ends**, so a problem from a recent round goes under `unrated/` at first. Once it has a rating, either run `cf fetch` on it again or run [`cf rerate`](#cf-rerate-move-problems-once-they-are-rated). Both move the whole folder to the right rating folder.
 
-**Moving automatically.** If the problem is already saved under a different rating folder, typically `unrated/`, `cf fetch` moves the whole folder to the new one, **your solution files included**, and rewrites `statement.md` and the samples. You don't need `--force` for this. An `unrated/` folder left empty is deleted.
+**Fetching a problem you already have** downloads nothing; it only makes the problem current again. There's one exception: if Codeforces has rated it since, typically while it sat in `unrated/`, `cf fetch` moves the whole folder to the new rating folder, **your solution files included**, and updates the rating in `statement.md`. An `unrated/` folder left empty is deleted.
 
 ```
+$ uv run cf fetch https://codeforces.com/problemset/problem/4/A
+4A. Watermelon is already saved (rating 800): 800/4A_Watermelon
+Nothing downloaded. Use --force to download the statement and samples again.
+Current problem: 4A. `uv run cf test` and `uv run cf addtest` now use it from any folder.
+
 $ uv run cf fetch https://codeforces.com/problemset/problem/2297/F
-Moved unrated/2297F_Left_Right_Right_Left -> 2800/2297F_Left_Right_Right_Left (rating is now 2800)
-Saved 2297F. Left Right, Right Left... (rating 2800, 1 sample(s))
+2297F. Left Right, Right Left... now has a rating: moved unrated/2297F_Left_Right_Right_Left -> 2800/2297F_Left_Right_Right_Left
+Current problem: 2297F. `uv run cf test` and `uv run cf addtest` now use it from any folder.
 ```
 
 (2800 is only an example; the actual rating is whatever Codeforces assigns.)
 
 | Option | Meaning |
 |--------|---------|
-| `--root DIR` | Create the `<rating>/…` folders under `DIR` instead of the current directory. |
+| `--root DIR` | Create the `<rating>/…` folders under `DIR` instead of the repo root. |
 | `--html FILE` | Read a saved copy of the problem page instead of downloading it (see [Troubleshooting](#troubleshooting)). |
-| `--force` | Overwrite an existing `statement.md` and sample files. Solution files are never touched. |
+| `--force` | Download again even if the problem is already saved, overwriting `statement.md` and the sample files. Solution files and your own tests are never touched. |
 
 ## `cf rerate`: move problems once they are rated
 
@@ -134,7 +189,7 @@ moved  unrated/4A_Watermelon -> 800/4A_Watermelon
 
 | Option | Meaning |
 |--------|---------|
-| `--root DIR` | The folder that holds `unrated/` (default: current directory). |
+| `--root DIR` | The folder that holds `unrated/` (default: the repo root). |
 | `--dry-run` | Only show what would be moved. |
 
 A problem stays where it is, with the reason shown, if Codeforces hasn't rated it yet, if it is a gym problem (gym problems never get a rating), or if the destination folder already exists. It's safe to run at any time, for example once a week.
@@ -142,39 +197,45 @@ A problem stays where it is, with the reason shown, if Codeforces hasn't rated i
 ## `cf test`: check a solution
 
 ```bash
-uv run cf test [target] [--only NAME] [--timeout SECONDS] [-v]
+uv run cf test [target] [-p CODE] [--only NAME] [--timeout SECONDS] [-v]
 ```
+
+With no target, it tests `main.py` of the [current problem](#the-current-problem), or of the problem folder you're in.
 
 ### Walkthrough: 4A Watermelon
 
-[4A Watermelon](https://codeforces.com/problemset/problem/4/A) asks whether a watermelon weighing `w` kilos can be split into two parts, each with an even, positive weight. After `uv run cf fetch https://codeforces.com/problemset/problem/4/A`, the folder holds the statement and the one sample (`8` → `YES`). Write a first attempt in `main.py`:
+[4A Watermelon](https://codeforces.com/problemset/problem/4/A) asks whether a watermelon weighing `w` kilos can be split into two parts, each with an even, positive weight. After `uv run cf fetch https://codeforces.com/problemset/problem/4/A`, the folder `800/4A_Watermelon/` holds the statement and the one sample (`8` → `YES`), and 4A is the current problem. Write a first attempt in `800/4A_Watermelon/main.py`:
 
 ```python
 w = int(input())
 print("YES" if w % 2 == 0 else "NO")
 ```
 
-From inside the folder, run `cf test`:
+Run `cf test`. There's no need to `cd`, because 4A is the current problem:
 
 ```
-$ cd 800/4A_Watermelon
 $ uv run cf test
 4A. Watermelon  ·  rating 800  ·  time limit 1 s
-Solution: main.py (Python)
+Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 
-[OK]  sample    22 ms
+[OK]  sample    25 ms
 
 1/1 passed
-Samples only cover a few cases: add your own with `cf addtest <name> -i <input> -e <expected>`.
+Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste input, ---, expected output).
 ```
 
-The header shows the problem, its rating and the **time limit read from `statement.md`**. Each test prints a verdict and how long it took.
+The header shows the problem, its rating, the **time limit read from `statement.md`**, and which solution ran and why (`current problem`). Each test prints a verdict and how long it took.
 
 The sample passes, but the solution is wrong: for `w = 2`, the only split is `1 + 1`, so the answer is `NO`. Add that case as a custom test with [`cf addtest`](#cf-addtest-add-your-own-test-cases), plus a few more edge cases:
 
 ```
 $ uv run cf addtest w_2 -i 2 -e NO
-Added test 'w_2': input_w_2.txt + expected_output_w_2.txt
+Added test 'w_2' to 4A (current problem, 800/4A_Watermelon)
+  input_w_2.txt
+    2
+  expected_output_w_2.txt
+    NO
+Run it: uv run cf test --only w_2   (or all tests: uv run cf test)
 $ uv run cf addtest w_1 -i 1 -e NO
 $ uv run cf addtest odd -i 7 -e NO
 $ uv run cf addtest w_100 -i 100 -e YES
@@ -185,34 +246,159 @@ Run the tests again. The failing case shows its input and a side-by-side compari
 ```
 $ uv run cf test
 4A. Watermelon  ·  rating 800  ·  time limit 1 s
-Solution: main.py (Python)
+Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 
-[OK]  sample    22 ms
-[OK]  odd       22 ms  custom
-[OK]  w_1       20 ms  custom
-[WA]  w_2       19 ms  custom
+[OK]  sample    25 ms
+[OK]  odd       20 ms  custom
+[OK]  w_1       19 ms  custom
+[WA]  w_2       18 ms  custom
       input:
         2
       line  expected   got
          1  NO         YES  <- differs
 
-[OK]  w_100     21 ms  custom
+[OK]  w_100     18 ms  custom
 
 4/5 passed  ·  failed: w_2 (WA)
 ```
 
-Fix the code (`w > 2 and w % 2 == 0`) and re-run until everything passes. To re-run only the case you're fixing, use `uv run cf test --only w_2`.
+Fix the code (`w > 2 and w % 2 == 0`) and re-run until everything passes. To re-run only the case you're fixing, use `uv run cf test --only w_2`. If you've fetched another problem in the meantime, name this one: `uv run cf test 4A`.
+
+### Walkthrough: 12A Super Agent (multi-line input)
+
+[12A Super Agent](https://codeforces.com/problemset/problem/12/A) gives a 3×3 keypad as **three lines** of `X` (pressed) and `.` (not pressed). Print `YES` if the pattern is symmetric about the central button, otherwise `NO`. Here's the same workflow with multi-line input.
+
+**1. Fetch the problem.** It has two samples, so the files are numbered:
+
+```
+$ uv run cf fetch https://codeforces.com/problemset/problem/12/A
+Saved 12A. Super Agent (rating 800, 2 sample(s)): 800/12A_Super_Agent
+Current problem: 12A. `uv run cf test` and `uv run cf addtest` now use it from any folder.
+
+$ ls 800/12A_Super_Agent
+expected_output_1.txt  expected_output_2.txt  input_1.txt  input_2.txt  statement.md
+
+$ cat 800/12A_Super_Agent/input_1.txt
+XX.
+...
+.XX
+```
+
+Each grid row is its own line, exactly as on the page.
+
+**2. Write a first attempt** in `800/12A_Super_Agent/main.py`. The program reads three lines from stdin, one `input()` call per row. This version only checks that the top row is the bottom row reversed:
+
+```python
+g = [input() for _ in range(3)]   # read the 3 rows of the grid
+print("YES" if g[0] == g[2][::-1] else "NO")
+```
+
+**3. Run the samples.** 12A is now the current problem, so a bare `cf test` picks it. Both samples pass:
+
+```
+$ uv run cf test
+12A. Super Agent  ·  rating 800  ·  time limit 2 s
+Solution: 800/12A_Super_Agent/main.py (Python)  ·  current problem
+
+[OK]  sample 1    21 ms
+[OK]  sample 2    22 ms
+
+2/2 passed
+Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste input, ---, expected output).
+```
+
+**4. Add the cases the samples miss.** The first attempt never looks at the middle row. A grid whose only `X` is on the left of the middle row isn't symmetric, so the answer must be `NO`. To add a multi-line test, write **the input, a line with only `---`, then the expected output**. You can paste that block interactively:
+
+```
+$ uv run cf addtest middle_row
+New test 'middle_row' for 12A. Paste the input, then a line with only ---, then the expected output.
+Finish with Ctrl-D on an empty line (Ctrl-C cancels).
+...
+X..
+...
+---
+NO
+<Ctrl-D>
+Added test 'middle_row' to 12A (current problem, 800/12A_Super_Agent)
+  input_middle_row.txt
+    ...
+    X..
+    ...
+  expected_output_middle_row.txt
+    NO
+Run it: uv run cf test --only middle_row   (or all tests: uv run cf test)
+```
+
+…or write the same block as a heredoc, which is handy for adding several cases in one go:
+
+```bash
+uv run cf addtest all_x <<'EOF'
+XXX
+XXX
+XXX
+---
+YES
+EOF
+```
+
+Each time, `cf addtest` prints back the files it wrote, so you can check the grid went in as intended.
+
+**5. Run everything again.** The new case catches the bug:
+
+```
+$ uv run cf test
+12A. Super Agent  ·  rating 800  ·  time limit 2 s
+Solution: 800/12A_Super_Agent/main.py (Python)  ·  current problem
+
+[OK]  sample 1      27 ms
+[OK]  sample 2      21 ms
+[OK]  all_x         19 ms  custom
+[WA]  middle_row    19 ms  custom
+      input:
+        ...
+        X..
+        ...
+      line  expected   got
+         1  NO         YES  <- differs
+
+3/4 passed  ·  failed: middle_row (WA)
+```
+
+**6. Fix and confirm.** Central symmetry means that cell `(i, j)` must equal cell `(2-i, 2-j)` for **every** cell:
+
+```python
+g = [input() for _ in range(3)]
+print("YES" if all(g[i][j] == g[2 - i][2 - j] for i in range(3) for j in range(3)) else "NO")
+```
+
+```
+$ uv run cf test
+…
+[OK]  sample 1      22 ms
+[OK]  sample 2      21 ms
+[OK]  all_x         20 ms  custom
+[OK]  middle_row    18 ms  custom
+
+4/4 passed
+```
+
+The folder now holds the samples plus your own cases (`input_middle_row.txt`, `expected_output_middle_row.txt`, …). They stay there, and every later `cf test` runs them.
 
 ### Target and options
 
 `target` can be:
 
-- **omitted**: use `main.py` in the current folder (or `main.<ext>` if there is no `main.py`)
-- **a folder**: same rule, inside that folder, e.g. `uv run cf test 800/4A_Watermelon` from the repo root
-- **a file**: any name works, e.g. `brute.py`, `fast.cpp`, `Main.java`
+| Target | Runs |
+|--------|------|
+| *(omitted)* | `main.py` (or `main.<ext>`) of the problem folder you're in, else of the [current problem](#the-current-problem) |
+| a problem code: `4A`, `12a` | `main.py` of that problem, from anywhere |
+| a folder: `800/4A_Watermelon` | `main.py` in that folder |
+| a file path: `800/4A_Watermelon/fast.cpp` | that file |
+| a file name: `brute.py` | that file in the problem chosen as for *(omitted)*, or with `-p` |
 
 | Option | Meaning |
 |--------|---------|
+| `-p CODE`, `--problem CODE` | The problem a file name belongs to, e.g. `uv run cf test brute.py -p 4A`. |
 | `--only NAME` | Run a single test: `sample`, `sample 2` (quote names with spaces), or a custom test name such as `w_2`. |
 | `--timeout SECONDS` | Override the time limit. By default it's the problem's limit from `statement.md`, or `5` s if the statement has none. The header shows `(--timeout)` or `(default)` when the limit doesn't come from the statement. |
 | `-v`, `--verbose` | Also show the input and your output for passing tests. |
@@ -257,16 +443,48 @@ In those cases a `WA` may still be a correct answer. Compare the output yourself
 ## `cf addtest`: add your own test cases
 
 ```bash
-uv run cf addtest NAME [-i INPUT] [-e EXPECTED] [--dir DIR] [--force]
+uv run cf addtest NAME [-i INPUT] [-e EXPECTED] [-p CODE] [--force]
 ```
 
-Creates `input_NAME.txt` and `expected_output_NAME.txt` in the problem folder (the current directory, or `--dir`). From then on, `cf test` runs the new case together with the samples.
+Creates `input_NAME.txt` and `expected_output_NAME.txt` and prints both files back so you can check them. From then on, `cf test` runs the new case together with the samples.
+
+The test goes into the problem folder you're in, or else the [current problem](#the-current-problem). To add it somewhere else, use `-p` with a code or a folder: `uv run cf addtest w_2 -p 4A -i 2 -e NO`. The first line of the output always says which problem got the test, e.g. `Added test 'w_2' to 4A (current problem, 800/4A_Watermelon)`.
+
+There are three ways to give the input and the expected output:
+
+| Situation | Command |
+|-----------|---------|
+| **One-line input and output** | `uv run cf addtest w_2 -i 2 -e NO` |
+| **Multi-line, typed or pasted** | `uv run cf addtest middle_row`, then paste the input, a `---` line and the expected output, and press Ctrl-D |
+| **Multi-line, from a file or script** | `uv run cf addtest middle_row < case.txt`, where `case.txt` uses the same `---` format, or a heredoc (below) |
+
+The `---` format is the input, a line containing only `---`, then the expected output:
+
+```
+...        ← input (any number of lines)
+X..
+...
+---        ← separator
+NO         ← expected output (any number of lines)
+```
+
+As a heredoc, which is easy to copy, keep in notes, or repeat for several cases:
 
 ```bash
-uv run cf addtest w_2 -i 2 -e NO                     # one-line input and output
-uv run cf addtest two_cases -i '2\n3\n1 2 3' -e '6'  # \n starts a new line
-uv run cf addtest big                                # no flags: paste input, Ctrl-D, paste expected output, Ctrl-D
+uv run cf addtest middle_row <<'EOF'
+...
+X..
+...
+---
+NO
+EOF
 ```
+
+You can also mix the two: give one part as a flag and send the other on stdin. For example, `uv run cf addtest big -e 42 < big_input.txt` reads the whole input from a file, with no `---` needed. With flags, a typed `\n` starts a new line (`-i 'X..\n...\n..X'`), but for grids the `---` block is easier to read.
+
+See the [12A Super Agent walkthrough](#walkthrough-12a-super-agent-multi-line-input) for a complete example.
+
+### Naming and overwriting
 
 - **Names** can use letters, digits, `_` and `-`, but can't be only digits, because those are reserved for the Codeforces samples (`input_2.txt`).
 - An existing test is never overwritten unless you pass `--force`.
@@ -437,14 +655,17 @@ int main(void) {
 ## Typical workflow
 
 ```bash
-uv run cf fetch https://codeforces.com/contest/1950/problem/B
-cd 800/1950B_Upscaling
-$EDITOR statement.md main.py         # read the problem, write the solution
+uv run cf fetch https://codeforces.com/contest/1950/problem/B   # now the current problem
+$EDITOR 800/1950B_Upscaling/statement.md 800/1950B_Upscaling/main.py
 uv run cf test                       # iterate until everything is OK
-uv run cf addtest edge -i '1' -e 'NO' # add the edge cases the samples miss
+uv run cf addtest edge               # paste input, ---, expected output, Ctrl-D
 uv run cf test brute.py              # compare against a brute-force version
-cd ../.. && uv run cf rerate         # now and then: file recent problems under their rating
+uv run cf list                       # what you've fetched and how each one stands
+uv run cf fetch <older problem url>  # make an older problem current again (nothing is downloaded)
+uv run cf rerate                     # now and then: file recent problems under their rating
 ```
+
+Everything runs from the repo root. You can still `cd` into a problem folder if you prefer: commands then use that problem instead of the current one.
 
 ## Troubleshooting
 
@@ -456,11 +677,15 @@ cd ../.. && uv run cf rerate         # now and then: file recent problems under 
 
 The rating and tags still come from the official API.
 
-**`already exists. Use --force`**: the problem was fetched before. Add `--force` to fetch the statement and samples again. Your solution files are left alone.
+**`No problem selected`**: nothing has been fetched yet with this version of `cf`, so there's no current problem, or `.cf_state.json` was deleted. Fetch a problem (fetching one you already have only makes it current), `cd` into a problem folder, or name one: `uv run cf test 4A`.
+
+**`Problem 4A hasn't been fetched`**: the code doesn't match any saved problem. `uv run cf list` shows what you have.
+
+**`The current problem … is no longer in …`**: its folder was deleted or renamed by hand. Fetch it again, or pick another problem.
 
 **`is saved in more than one place`**: the same problem exists in two rating folders, e.g. after copying a folder by hand. `cf fetch` doesn't pick one for you. Merge your solutions into a single folder, delete the other, and run it again.
 
-**`No main.py found`**: run the command inside the problem folder, or pass the solution file directly: `uv run cf test path/to/sol.cpp`.
+**`No solution in … yet`**: the problem folder has no `main.*` file. Create `main.py` (or `main.cpp`, …) there, or name the file: `uv run cf test sol.cpp`.
 
 **`Compilation failed`**: the compiler's errors are printed. On macOS, check the `<bits/stdc++.h>` note above.
 
@@ -471,3 +696,4 @@ The rating and tags still come from the official API.
 - **New language:** add a branch to `build_command()` in `cli/runner.py` that returns the command to run, and compile first if the language needs it.
 - **Different comparison rules** (case-insensitive, float tolerance, …): change `outputs_match()` in `cli/runner.py`.
 - **Different folder or file naming:** see `write_problem()` and `sample_filenames()` in `cli/fetch.py`.
+- **How a command picks its problem:** `resolve_problem()` and `resolve_test_target()` in `cli/workspace.py`.

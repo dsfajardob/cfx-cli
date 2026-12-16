@@ -2,3 +2,4 @@
 __pycache__/
 *.pyc
 .cf_build/
+.cf_state.json

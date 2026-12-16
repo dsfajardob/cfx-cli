@@ -6,10 +6,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .fetch import UNRATED, FetchError, ProblemId, fetch_problemset, move_problem, parse_url
+from .fetch import (
+    UNRATED, FetchError, ProblemId, fetch_problemset, move_problem, parse_url, set_rating,
+)
 
 URL_LINE = re.compile(r"^- \*\*URL:\*\* (\S+)", re.M)
-RATING_LINE = re.compile(r"^(- \*\*Rating:\*\* ).*$", re.M)
 FOLDER_CODE = re.compile(r"^(\d+)([A-Za-z]\d*)_")
 
 
@@ -30,11 +31,6 @@ def problem_id(folder: Path) -> ProblemId | None:
             pass
     m = FOLDER_CODE.match(folder.name)
     return ProblemId(int(m.group(1)), m.group(2).upper()) if m else None
-
-
-def set_rating(statement: Path, rating: int) -> None:
-    text = statement.read_text(encoding="utf-8")
-    statement.write_text(RATING_LINE.sub(rf"\g<1>{rating}", text, count=1), encoding="utf-8")
 
 
 def rerate(root: Path, dry_run: bool = False) -> list[Rerated]:

@@ -16,7 +16,7 @@ INDENT = " " * 6
 
 _COLORS = {
     Verdict.OK: "32", Verdict.WA: "31", Verdict.RE: "35", Verdict.TLE: "33",
-    "dim": "2", "bold": "1", "red": "31",
+    "dim": "2", "bold": "1", "red": "31", "yellow": "33",
 }
 
 
@@ -42,11 +42,10 @@ def _lines(text: str) -> list[str]:
     return [line.rstrip() for line in text.rstrip().splitlines()]
 
 
-def _display_path(path: Path) -> str:
-    try:
-        return str(path.relative_to(Path.cwd()))
-    except ValueError:
-        return str(path)
+def display_path(path: Path) -> str:
+    """Relative to the current folder when that's short, else absolute."""
+    rel = os.path.relpath(path.resolve(), Path.cwd().resolve())
+    return rel if rel.count("..") <= 2 else str(path.resolve())
 
 
 def _cell(text: str, width: int) -> str:
@@ -144,7 +143,7 @@ def _details(r: Result, run: TestRun, verbose: bool) -> list[str]:
 # Whole report
 # --------------------------------------------------------------------------- #
 
-def render(run: TestRun, verbose: bool = False) -> str:
+def render(run: TestRun, verbose: bool = False, note: str = "", problem_arg: str = "") -> str:
     p = run.problem
     header = p.title or run.solution.parent.name
     facts = []
@@ -153,7 +152,8 @@ def render(run: TestRun, verbose: bool = False) -> str:
     source = "" if run.limit_source == "statement.md" else f" ({run.limit_source})"
     facts.append(f"time limit {_limit(run.limit)}{source}")
     out = [paint(header, "bold") + paint("  ·  " + "  ·  ".join(facts), "dim"),
-           f"Solution: {_display_path(run.solution)} ({run.language})", ""]
+           f"Solution: {display_path(run.solution)} ({run.language})"
+           + (paint(f"  ·  {note}", "dim") if note else ""), ""]
 
     name_w = max(len(r.test.name) for r in run.results)
     for r in run.results:
@@ -175,5 +175,5 @@ def render(run: TestRun, verbose: bool = False) -> str:
         out.append(paint(f"{len(run.results)}/{len(run.results)} passed", Verdict.OK))
         if all(r.test.sample for r in run.results):
             out.append(paint("Samples only cover a few cases: add your own with "
-                             "`cf addtest <name> -i <input> -e <expected>`.", "dim"))
+                             f"`uv run cf addtest <name>{problem_arg}` (paste input, ---, expected output).", "dim"))
     return "\n".join(out)

@@ -14,6 +14,7 @@ from pathlib import Path
 BUILD_DIR = ".cf_build"
 DEFAULT_LIMIT = 5.0  # seconds, when statement.md has no time limit
 TEST_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
+SEPARATOR = "---"  # splits input from expected output in `cf addtest`
 
 LANGUAGES = {
     ".py": "Python", ".js": "JavaScript", ".c": "C11",
@@ -124,7 +125,8 @@ def resolve_solution(target: Path) -> Path:
         mains = sorted(target.glob("main.*"))
         if mains:
             return mains[0]
-        raise RunError(f"No main.py found in {target}. Pass the solution file explicitly.")
+        raise RunError(f"No solution in {target} yet: create main.py there (or main.cpp, main.java, …), "
+                       "or name the file, e.g. `cf test brute.py`.")
     if target.is_file():
         return target
     raise RunError(f"{target} does not exist.")
@@ -248,6 +250,25 @@ def add_test(folder: Path, name: str, input_text: str, expected_text: str,
     inp.write_text(_normalise(input_text), encoding="utf-8")
     exp.write_text(_normalise(expected_text), encoding="utf-8")
     return inp, exp
+
+
+def split_case(text: str) -> tuple[str, str]:
+    """Split one pasted block into (input, expected) at the first line that is only ---."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == SEPARATOR:
+            input_text, expected_text = "\n".join(lines[:i]), "\n".join(lines[i + 1:])
+            break
+    else:
+        raise RunError(
+            f"Separate the input from the expected output with a line containing only {SEPARATOR}, e.g.\n"
+            f"  X..\n  ...\n  ..X\n  {SEPARATOR}\n  YES"
+        )
+    if not input_text.strip():
+        raise RunError(f"The input (before {SEPARATOR}) is empty.")
+    if not expected_text.strip():
+        raise RunError(f"The expected output (after {SEPARATOR}) is empty.")
+    return input_text, expected_text
 
 
 def _normalise(text: str) -> str:

@@ -6,99 +6,245 @@ import argparse
 import sys
 from pathlib import Path
 
-from .fetch import FetchError, fetch
+from .fetch import FetchError, FetchStatus, fetch
+from .report import display_path, paint, render
 from .rerate import rerate
-from .report import render
-from .runner import RunError, Verdict, add_test, run_tests
+from .runner import SEPARATOR, RunError, Verdict, add_test, run_tests, split_case
+from .workspace import (
+    LastRun, Source, find_root, folder_code, get_current, list_problems, record_result,
+    resolve_problem, resolve_test_target, set_current,
+)
 
+
+def _root(args: argparse.Namespace) -> Path:
+    return Path(args.root).resolve() if args.root else find_root()
+
+
+_rel = display_path
+
+
+# --------------------------------------------------------------------------- #
+# fetch / list
+# --------------------------------------------------------------------------- #
 
 def cmd_fetch(args: argparse.Namespace) -> int:
-    problem, folder, moved_from = fetch(args.url, Path(args.root), args.html, args.force)
-    if moved_from:
-        print(f"Moved {moved_from} -> {folder} (rating is now {problem.rating or 'unrated'})")
-    print(f"Saved {problem.pid.code}. {problem.name} "
-          f"(rating {problem.rating or 'unrated'}, {len(problem.samples)} sample(s))")
-    print(f"  -> {folder}")
-    print(f"Write your solution in {folder / 'main.py'} and run: uv run cf test {folder}")
+    root = _root(args)
+    res = fetch(args.url, root, args.html, args.force)
+    rating = res.rating or "unrated"
+    if res.status is FetchStatus.EXISTING:
+        print(f"{res.title} is already saved (rating {rating}): {_rel(res.folder)}")
+        print(paint("Nothing downloaded. Use --force to download the statement and samples again.", "dim"))
+    elif res.status is FetchStatus.MOVED:
+        print(f"{res.title} now has a rating: moved {_rel(res.moved_from)} -> {_rel(res.folder)}")
+    else:
+        if res.moved_from:
+            print(f"Moved {_rel(res.moved_from)} -> {_rel(res.folder)}")
+        verb = "Saved" if res.status is FetchStatus.NEW else "Downloaded again"
+        print(f"{verb} {res.title} (rating {rating}, {res.samples} sample(s)): {_rel(res.folder)}")
+    set_current(root, res.code)
+    print(f"Current problem: {res.code}. `uv run cf test` and `uv run cf addtest` now use it from any folder.")
     return 0
+
+
+def _last_result(run: LastRun | None) -> str:
+    if run is None:
+        return paint("not run", "dim")
+    text = f"{run.passed}/{run.total} passed"
+    if not run.solution.startswith("main."):
+        text += f" ({run.solution})"
+    if run.outdated:
+        return paint(text + ", outdated: re-run", "yellow")
+    return paint(text, Verdict.OK if run.all_passed else Verdict.WA)
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    root = _root(args)
+    problems = list_problems(root)
+    if not problems:
+        print(f"No problems fetched yet in {root}. Start with: uv run cf fetch <url>")
+        return 0
+
+    rows = []
+    for p in problems:
+        name = p.title.split(". ", 1)[1] if p.title.startswith(f"{p.code}. ") else p.title
+        tests = f"{p.tests}" + (f" ({p.custom_tests} yours)" if p.custom_tests else "")
+        rows.append(("*" if p.current else "", p.code, name, p.rating, ", ".join(p.solutions) or "-",
+                     tests, _last_result(p.last_run)))
+
+    headers = ("", "problem", "name", "rating", "solution", "tests", "last test")
+    widths = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(headers[:-1])]
+    widths[2] = min(widths[2], 32)
+
+    def line(cells) -> str:
+        parts = [cells[0].ljust(widths[0]), cells[1].ljust(widths[1]),
+                 (cells[2][:31] + "…" if len(cells[2]) > 32 else cells[2]).ljust(widths[2]),
+                 cells[3].rjust(widths[3]), cells[4].ljust(widths[4]), cells[5].ljust(widths[5]), cells[6]]
+        return "  ".join(parts)
+
+    print(paint(line(headers), "dim"))
+    for r in rows:
+        print(paint(line(r), "bold") if r[0] else line(r))
+
+    solved = sum(1 for p in problems if p.last_run and p.last_run.all_passed and not p.last_run.outdated)
+    print(f"\n{len(problems)} problem(s), {solved} passing all their tests")
+    current = next((p for p in problems if p.current), None)
+    if current:
+        print(f"* current problem: {current.code} ({_rel(current.folder)}), used when you don't name one")
+    elif get_current(root):
+        print(f"The current problem {get_current(root)} is no longer saved here.")
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+# test / addtest
+# --------------------------------------------------------------------------- #
+
+SOURCE_NOTE = {Source.CURRENT: "current problem", Source.CWD: "this folder", Source.ARGUMENT: ""}
 
 
 def cmd_test(args: argparse.Namespace) -> int:
-    run = run_tests(Path(args.target), args.timeout, args.only)
-    print(render(run, args.verbose))
-    return 0 if all(r.verdict is Verdict.OK for r in run.results) else 1
+    root = _root(args)
+    target, source = resolve_test_target(args.target, args.problem, root)
+    run = run_tests(target, args.timeout, args.only)
+    code = folder_code(run.solution.parent)
+    # Outside the problem's folder, a bare `cf addtest` would hit the current problem instead.
+    problem_arg = f" -p {code}" if code and source is Source.ARGUMENT and Path.cwd() != run.solution.parent else ""
+    print(render(run, args.verbose, note=SOURCE_NOTE[source], problem_arg=problem_arg))
+    passed = sum(r.verdict is Verdict.OK for r in run.results)
+    if code and args.only is None:  # a partial run would make the summary misleading
+        record_result(root, code, run.solution.name, passed, len(run.results))
+    return 0 if passed == len(run.results) else 1
 
 
-def _read_text(value: str | None, what: str, name: str) -> str:
-    """A flag value (with \\n meaning newline), or text typed/pasted on stdin."""
-    if value is not None:
-        return value.replace("\\n", "\n")
-    if sys.stdin.isatty():
-        print(f"{what} for test '{name}' (paste it, then press Ctrl-D on an empty line):",
-              file=sys.stderr)
-    text = sys.stdin.read()
-    if not text.strip():
-        raise RunError(f"No {what.lower()} given.")
-    return text
+def _unescape(value: str | None) -> str | None:
+    return None if value is None else value.replace("\\n", "\n")
+
+
+def _preview(path: Path, max_lines: int = 10) -> list[str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    shown = [f"    {line}" for line in lines[:max_lines]]
+    if len(lines) > max_lines:
+        shown.append(f"    … {len(lines) - max_lines} more lines")
+    return [f"  {path.name}"] + shown
 
 
 def cmd_addtest(args: argparse.Namespace) -> int:
-    if args.input is None and args.expected is None and not sys.stdin.isatty():
-        raise RunError("Give at least one of -i/-e when piping into cf addtest.")
-    input_text = _read_text(args.input, "Input", args.name)
-    expected_text = _read_text(args.expected, "Expected output", args.name)
-    inp, exp = add_test(Path(args.dir), args.name, input_text, expected_text, args.force)
-    print(f"Added test '{args.name}': {inp.name} + {exp.name}")
-    print(f"Run it with: uv run cf test   (or only this one: uv run cf test --only {args.name})")
+    root = _root(args)
+    folder, source = resolve_problem(args.problem, root)
+    code = folder_code(folder) or folder.name
+
+    input_text, expected_text = _unescape(args.input), _unescape(args.expected)
+    if input_text is None or expected_text is None:
+        if sys.stdin.isatty():
+            if input_text is None and expected_text is None:
+                how = (f"Paste the input, then a line with only {SEPARATOR}, then the expected output.\n"
+                       "Finish with Ctrl-D on an empty line (Ctrl-C cancels).")
+            else:
+                missing = "input" if input_text is None else "expected output"
+                how = f"Paste the {missing}, then press Ctrl-D on an empty line (Ctrl-C cancels)."
+            print(f"New test '{args.name}' for {code}. {how}", file=sys.stderr)
+        text = sys.stdin.read()
+        if input_text is None and expected_text is None:
+            input_text, expected_text = split_case(text)
+        elif not text.strip():
+            raise RunError("Nothing was pasted.")
+        elif input_text is None:
+            input_text = text
+        else:
+            expected_text = text
+
+    inp, exp = add_test(folder, args.name, input_text, expected_text, args.force)
+    where = {Source.CWD: " (this folder)", Source.CURRENT: f" (current problem, {_rel(folder)})",
+             Source.ARGUMENT: f" ({_rel(folder)})"}[source]
+    print(f"Added test '{args.name}' to {code}{where}")
+    print("\n".join(_preview(inp) + _preview(exp)))
+    target = "" if source is not Source.ARGUMENT else f" {code}"
+    print(f"Run it: uv run cf test{target} --only {args.name}   (or all tests: uv run cf test{target})")
     return 0
 
 
+# --------------------------------------------------------------------------- #
+# rerate
+# --------------------------------------------------------------------------- #
+
 def cmd_rerate(args: argparse.Namespace) -> int:
-    results = rerate(Path(args.root), args.dry_run)
+    results = rerate(_root(args), args.dry_run)
     if not results:
         print("Nothing to do: no problems under unrated/.")
         return 0
     verb = "would move" if args.dry_run else "moved"
     for r in results:
         if r.dest:
-            print(f"{verb}  {r.src} -> {r.dest}")
+            print(f"{verb}  {_rel(r.src)} -> {_rel(r.dest)}")
         else:
-            print(f"kept   {r.src} ({r.reason})")
+            print(f"kept   {_rel(r.src)} ({r.reason})")
     moved = sum(r.dest is not None for r in results)
     print(f"\n{moved}/{len(results)} {verb}")
     return 0
 
 
+# --------------------------------------------------------------------------- #
+# Argument parsing
+# --------------------------------------------------------------------------- #
+
 def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--root", help="folder holding the <rating> folders "
+                                       "(default: the repo root, found from the current folder)")
+
     parser = argparse.ArgumentParser(prog="cf", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    f = sub.add_parser("fetch", help="download a problem into <rating>/<problem>/")
+    f = sub.add_parser("fetch", parents=[common],
+                       help="download a problem into <rating>/<problem>/ and make it the current problem")
     f.add_argument("url", help="Codeforces problem URL")
-    f.add_argument("--root", default=".", help="where to create the <rating> folders (default: current dir)")
     f.add_argument("--html", type=Path, help="use a saved copy of the problem page instead of downloading it")
-    f.add_argument("--force", action="store_true", help="overwrite an existing statement/samples")
+    f.add_argument("--force", action="store_true", help="download again even if the problem is already saved")
     f.set_defaults(func=cmd_fetch)
 
-    t = sub.add_parser("test", help="run a solution against the samples")
-    t.add_argument("target", nargs="?", default=".",
-                   help="solution file, or a problem folder containing main.py (default: current dir)")
+    ls = sub.add_parser("list", parents=[common], help="show the fetched problems and the current one")
+    ls.set_defaults(func=cmd_list)
+
+    t = sub.add_parser(
+        "test", parents=[common], help="run a solution against the samples and your tests",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Which problem is tested (first match wins):\n"
+            "  cf test 4A | cf test 800/4A_Watermelon | cf test path/to/sol.cpp   named explicitly\n"
+            "  cf test            inside a problem folder: that problem\n"
+            "  cf test            anywhere else: the current problem (last fetched)\n"
+            "  cf test brute.py   a file of the problem chosen as above (or with -p 4A)"
+        ),
+    )
+    t.add_argument("target", nargs="?",
+                   help="problem code (4A), problem folder, or solution file (default: main.py of the problem)")
+    t.add_argument("-p", "--problem", metavar="CODE", help="problem the target file belongs to, e.g. 4A")
     t.add_argument("--timeout", type=float, metavar="SECONDS",
                    help="time limit per test (default: the problem's limit from statement.md, else 5)")
     t.add_argument("--only", metavar="NAME", help="run a single test, e.g. 'sample 2' or 'w_2'")
     t.add_argument("-v", "--verbose", action="store_true", help="show input and output for passing tests too")
     t.set_defaults(func=cmd_test)
 
-    a = sub.add_parser("addtest", help="add a custom test case next to the samples")
+    a = sub.add_parser(
+        "addtest", parents=[common], help="add a custom test case next to the samples",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Add a custom test case (input_NAME.txt + expected_output_NAME.txt) to the "
+                    "problem you're in, or else the current problem (last fetched).",
+        epilog=(
+            "Without -i/-e, paste the input, a line with only ---, and the expected output:\n\n"
+            "  $ uv run cf addtest middle\n  X..\n  ...\n  ..X\n  ---\n  YES\n  <Ctrl-D>\n\n"
+            "The same block can come from a file (cf addtest middle < case.txt) or a heredoc."
+        ),
+    )
     a.add_argument("name", help="test name, e.g. w_2 (creates input_w_2.txt and expected_output_w_2.txt)")
-    a.add_argument("-i", "--input", help="test input; \\n starts a new line (prompted for if omitted)")
-    a.add_argument("-e", "--expected", help="expected output; \\n starts a new line (prompted for if omitted)")
-    a.add_argument("--dir", default=".", help="problem folder (default: current dir)")
+    a.add_argument("-i", "--input", help="test input; \\n starts a new line (read from stdin if omitted)")
+    a.add_argument("-e", "--expected", help="expected output; \\n starts a new line (read from stdin if omitted)")
+    a.add_argument("-p", "--problem", "--dir", dest="problem", metavar="CODE",
+                   help="problem code (4A) or folder (default: this folder's problem, else the current one)")
     a.add_argument("--force", action="store_true", help="replace a test with the same name")
     a.set_defaults(func=cmd_addtest)
 
-    r = sub.add_parser("rerate", help="move problems out of unrated/ once Codeforces rates them")
-    r.add_argument("--root", default=".", help="folder holding the <rating> folders (default: current dir)")
+    r = sub.add_parser("rerate", parents=[common], help="move problems out of unrated/ once Codeforces rates them")
     r.add_argument("--dry-run", action="store_true", help="only show what would be moved")
     r.set_defaults(func=cmd_rerate)
     return parser

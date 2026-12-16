@@ -8,6 +8,7 @@ import shutil
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 
 from bs4 import BeautifulSoup, Tag
@@ -285,14 +286,11 @@ def write_problem(p: Problem, root: Path, force: bool = False) -> tuple[Path, Pa
         found = ", ".join(str(d) for d in elsewhere + ([folder] if folder.exists() else []))
         raise FetchError(f"{p.pid.code} is saved in more than one place ({found}). Merge them by hand.")
     if elsewhere:
-        # The rating changed since the last fetch (typically unrated -> rated): relocate it.
+        # The rating (or name) changed since the last fetch: relocate it, solutions included.
         moved_from = elsewhere[0]
         move_problem(moved_from, folder)
     elif (folder / "statement.md").exists() and not force:
-        raise FetchError(
-            f"{folder} already exists. Use --force to overwrite the "
-            "statement and sample files (your solution files are never touched)."
-        )
+        raise FetchError(f"{folder} already exists. Use --force to download it again.")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "statement.md").write_text(render_markdown(p), encoding="utf-8")
     for (inp, exp), (in_name, out_name) in zip(p.samples, sample_filenames(len(p.samples))):
@@ -301,13 +299,64 @@ def write_problem(p: Problem, root: Path, force: bool = False) -> tuple[Path, Pa
     return folder, moved_from
 
 
-def fetch(
-    url: str, root: Path, html_file: Path | None = None, force: bool = False
-) -> tuple[Problem, Path, Path | None]:
+RATING_LINE = re.compile(r"^(- \*\*Rating:\*\* ).*$", re.M)
+TITLE_LINE = re.compile(r"^# (.+)$", re.M)
+
+
+def set_rating(statement: Path, rating: int) -> None:
+    text = statement.read_text(encoding="utf-8")
+    statement.write_text(RATING_LINE.sub(rf"\g<1>{rating}", text, count=1), encoding="utf-8")
+
+
+def saved_title(folder: Path) -> str:
+    m = TITLE_LINE.search((folder / "statement.md").read_text(encoding="utf-8"))
+    return m.group(1).strip() if m else folder.name
+
+
+class FetchStatus(StrEnum):
+    NEW = "new"  # downloaded for the first time
+    REFRESHED = "refreshed"  # downloaded again with --force
+    MOVED = "moved"  # already saved; moved because its rating changed
+    EXISTING = "existing"  # already saved; nothing to do
+
+
+@dataclass
+class FetchResult:
+    code: str
+    title: str  # "4A. Watermelon"
+    rating: int | None
+    folder: Path
+    status: FetchStatus
+    moved_from: Path | None = None
+    samples: int | None = None  # only known when the page was downloaded
+
+
+def fetch(url: str, root: Path, html_file: Path | None = None, force: bool = False) -> FetchResult:
     pid = parse_url(url)
+    saved = find_saved(root, pid.code)
+    if len(saved) > 1:
+        found = ", ".join(str(d) for d in saved)
+        raise FetchError(f"{pid.code} is saved in more than one place ({found}). Merge them by hand.")
+
+    if saved and not force and html_file is None:
+        # Already have it: no need to download the page, only check whether it got rated.
+        folder = saved[0]
+        meta = fetch_metadata(pid)
+        rating = meta.get("rating") if meta else None
+        if rating and folder.parent.name != str(rating):
+            dest = root / str(rating) / folder.name
+            move_problem(folder, dest)
+            set_rating(dest / "statement.md", rating)
+            return FetchResult(pid.code, saved_title(dest), rating, dest, FetchStatus.MOVED, folder)
+        current = int(folder.parent.name) if folder.parent.name.isdigit() else None
+        return FetchResult(pid.code, saved_title(folder), current, folder, FetchStatus.EXISTING)
+
     html = html_file.read_text(encoding="utf-8", errors="replace") if html_file else fetch_page(pid)
     meta = fetch_metadata(pid)
     problem = parse_problem(html, pid, meta)
     if not problem.samples:
         raise FetchError("No sample tests found on the page.")
-    return (problem, *write_problem(problem, root, force))
+    folder, moved_from = write_problem(problem, root, force=True)
+    status = FetchStatus.REFRESHED if saved else FetchStatus.NEW
+    return FetchResult(pid.code, f"{pid.code}. {problem.name}", problem.rating, folder, status,
+                       moved_from, len(problem.samples))
