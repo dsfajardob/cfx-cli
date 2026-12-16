@@ -8,26 +8,8 @@ from pathlib import Path
 
 from .fetch import FetchError, fetch
 from .rerate import rerate
-from .runner import RunError, Verdict, run_tests
-
-COLORS = {
-    Verdict.OK: "\033[32m",
-    Verdict.WA: "\033[31m",
-    Verdict.RE: "\033[35m",
-    Verdict.TLE: "\033[33m",
-}
-RESET = "\033[0m"
-
-
-def _color(verdict: Verdict) -> str:
-    if not sys.stdout.isatty():
-        return verdict
-    return f"{COLORS[verdict]}{verdict}{RESET}"
-
-
-def _block(title: str, text: str) -> str:
-    body = text.rstrip("\n") or "(empty)"
-    return f"  --- {title} ---\n" + "\n".join("  " + line for line in body.splitlines())
+from .report import render
+from .runner import RunError, Verdict, add_test, run_tests
 
 
 def cmd_fetch(args: argparse.Namespace) -> int:
@@ -42,19 +24,33 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def cmd_test(args: argparse.Namespace) -> int:
-    solution, results = run_tests(Path(args.target), args.timeout)
-    print(f"Testing {solution}")
-    for r in results:
-        print(f"[{_color(r.verdict)}] {r.name}  ({r.elapsed * 1000:.0f} ms)")
-        if r.verdict is not Verdict.OK or args.verbose:
-            print(_block("input", r.input))
-            print(_block("expected", r.expected))
-            print(_block("got", r.stdout))
-            if r.stderr.strip():
-                print(_block("stderr", r.stderr))
-    passed = sum(r.verdict is Verdict.OK for r in results)
-    print(f"\n{passed}/{len(results)} passed")
-    return 0 if passed == len(results) else 1
+    run = run_tests(Path(args.target), args.timeout, args.only)
+    print(render(run, args.verbose))
+    return 0 if all(r.verdict is Verdict.OK for r in run.results) else 1
+
+
+def _read_text(value: str | None, what: str, name: str) -> str:
+    """A flag value (with \\n meaning newline), or text typed/pasted on stdin."""
+    if value is not None:
+        return value.replace("\\n", "\n")
+    if sys.stdin.isatty():
+        print(f"{what} for test '{name}' (paste it, then press Ctrl-D on an empty line):",
+              file=sys.stderr)
+    text = sys.stdin.read()
+    if not text.strip():
+        raise RunError(f"No {what.lower()} given.")
+    return text
+
+
+def cmd_addtest(args: argparse.Namespace) -> int:
+    if args.input is None and args.expected is None and not sys.stdin.isatty():
+        raise RunError("Give at least one of -i/-e when piping into cf addtest.")
+    input_text = _read_text(args.input, "Input", args.name)
+    expected_text = _read_text(args.expected, "Expected output", args.name)
+    inp, exp = add_test(Path(args.dir), args.name, input_text, expected_text, args.force)
+    print(f"Added test '{args.name}': {inp.name} + {exp.name}")
+    print(f"Run it with: uv run cf test   (or only this one: uv run cf test --only {args.name})")
+    return 0
 
 
 def cmd_rerate(args: argparse.Namespace) -> int:
@@ -87,9 +83,19 @@ def build_parser() -> argparse.ArgumentParser:
     t = sub.add_parser("test", help="run a solution against the samples")
     t.add_argument("target", nargs="?", default=".",
                    help="solution file, or a problem folder containing main.py (default: current dir)")
-    t.add_argument("--timeout", type=float, default=5.0, help="seconds per test (default: 5)")
-    t.add_argument("-v", "--verbose", action="store_true", help="show output for passing tests too")
+    t.add_argument("--timeout", type=float, metavar="SECONDS",
+                   help="time limit per test (default: the problem's limit from statement.md, else 5)")
+    t.add_argument("--only", metavar="NAME", help="run a single test, e.g. 'sample 2' or 'w_2'")
+    t.add_argument("-v", "--verbose", action="store_true", help="show input and output for passing tests too")
     t.set_defaults(func=cmd_test)
+
+    a = sub.add_parser("addtest", help="add a custom test case next to the samples")
+    a.add_argument("name", help="test name, e.g. w_2 (creates input_w_2.txt and expected_output_w_2.txt)")
+    a.add_argument("-i", "--input", help="test input; \\n starts a new line (prompted for if omitted)")
+    a.add_argument("-e", "--expected", help="expected output; \\n starts a new line (prompted for if omitted)")
+    a.add_argument("--dir", default=".", help="problem folder (default: current dir)")
+    a.add_argument("--force", action="store_true", help="replace a test with the same name")
+    a.set_defaults(func=cmd_addtest)
 
     r = sub.add_parser("rerate", help="move problems out of unrated/ once Codeforces rates them")
     r.add_argument("--root", default=".", help="folder holding the <rating> folders (default: current dir)")

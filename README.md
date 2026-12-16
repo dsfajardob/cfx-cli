@@ -3,7 +3,8 @@
 A small command-line tool for practicing Codeforces problems locally:
 
 - **`cf fetch <url>`** downloads a problem and saves its statement as Markdown, plus its sample input and expected output.
-- **`cf test [solution]`** runs your solution on every sample and checks its output against the expected one.
+- **`cf test [solution]`** runs your solution on every sample and every custom test, and checks its output against the expected one.
+- **`cf addtest <name>`** adds your own test case next to the samples.
 - **`cf rerate`** moves problems out of `unrated/` once Codeforces has given them a rating.
 
 ```
@@ -12,11 +13,15 @@ Saved 4A. Watermelon (rating 800, 1 sample(s))
   -> 800/4A_Watermelon
 
 $ cd 800/4A_Watermelon && uv run cf test
-Testing /…/800/4A_Watermelon/main.py
-[OK] input  (20 ms)
+4A. Watermelon  ·  rating 800  ·  time limit 1 s
+Solution: main.py (Python)
+
+[OK]  sample    22 ms
 
 1/1 passed
 ```
+
+See the [4A Watermelon walkthrough](#walkthrough-4a-watermelon) for a full example, including a bug the sample doesn't catch.
 
 ---
 
@@ -53,7 +58,8 @@ Run every command through `uv run cf …`. It works from any folder inside the r
 ├── cli/
 │   ├── main.py           # argument parsing, output formatting
 │   ├── fetch.py          # URL parsing, Codeforces API, HTML → Markdown, file writing
-│   ├── runner.py         # compiling/running solutions, comparing output
+│   ├── runner.py         # finding tests, compiling/running solutions, comparing output
+│   ├── report.py         # the `cf test` output (verdicts, diffs, summary)
 │   └── rerate.py         # moving problems out of unrated/ once they are rated
 └── <rating>/             # created by `cf fetch`
     └── <id>_<Name>/
@@ -136,32 +142,105 @@ A problem stays where it is, with the reason shown, if Codeforces hasn't rated i
 ## `cf test`: check a solution
 
 ```bash
-uv run cf test [target] [--timeout SECONDS] [-v]
+uv run cf test [target] [--only NAME] [--timeout SECONDS] [-v]
 ```
+
+### Walkthrough: 4A Watermelon
+
+[4A Watermelon](https://codeforces.com/problemset/problem/4/A) asks whether a watermelon weighing `w` kilos can be split into two parts, each with an even, positive weight. After `uv run cf fetch https://codeforces.com/problemset/problem/4/A`, the folder holds the statement and the one sample (`8` → `YES`). Write a first attempt in `main.py`:
+
+```python
+w = int(input())
+print("YES" if w % 2 == 0 else "NO")
+```
+
+From inside the folder, run `cf test`:
+
+```
+$ cd 800/4A_Watermelon
+$ uv run cf test
+4A. Watermelon  ·  rating 800  ·  time limit 1 s
+Solution: main.py (Python)
+
+[OK]  sample    22 ms
+
+1/1 passed
+Samples only cover a few cases: add your own with `cf addtest <name> -i <input> -e <expected>`.
+```
+
+The header shows the problem, its rating and the **time limit read from `statement.md`**. Each test prints a verdict and how long it took.
+
+The sample passes, but the solution is wrong: for `w = 2`, the only split is `1 + 1`, so the answer is `NO`. Add that case as a custom test with [`cf addtest`](#cf-addtest-add-your-own-test-cases), plus a few more edge cases:
+
+```
+$ uv run cf addtest w_2 -i 2 -e NO
+Added test 'w_2': input_w_2.txt + expected_output_w_2.txt
+$ uv run cf addtest w_1 -i 1 -e NO
+$ uv run cf addtest odd -i 7 -e NO
+$ uv run cf addtest w_100 -i 100 -e YES
+```
+
+Run the tests again. The failing case shows its input and a side-by-side comparison of the expected output and yours:
+
+```
+$ uv run cf test
+4A. Watermelon  ·  rating 800  ·  time limit 1 s
+Solution: main.py (Python)
+
+[OK]  sample    22 ms
+[OK]  odd       22 ms  custom
+[OK]  w_1       20 ms  custom
+[WA]  w_2       19 ms  custom
+      input:
+        2
+      line  expected   got
+         1  NO         YES  <- differs
+
+[OK]  w_100     21 ms  custom
+
+4/5 passed  ·  failed: w_2 (WA)
+```
+
+Fix the code (`w > 2 and w % 2 == 0`) and re-run until everything passes. To re-run only the case you're fixing, use `uv run cf test --only w_2`.
+
+### Target and options
 
 `target` can be:
 
 - **omitted**: use `main.py` in the current folder (or `main.<ext>` if there is no `main.py`)
-- **a folder**: same rule, inside that folder
+- **a folder**: same rule, inside that folder, e.g. `uv run cf test 800/4A_Watermelon` from the repo root
 - **a file**: any name works, e.g. `brute.py`, `fast.cpp`, `Main.java`
-
-The samples are taken from the solution's own folder. Each `input*.txt` is paired with the `expected_output*.txt` that has the same suffix. You can add your own test cases the same way, e.g. `input_edge.txt` with `expected_output_edge.txt`.
 
 | Option | Meaning |
 |--------|---------|
-| `--timeout SECONDS` | Time limit for each test (default `5`). |
-| `-v`, `--verbose` | Show input, expected output and actual output for passing tests too. |
+| `--only NAME` | Run a single test: `sample`, `sample 2` (quote names with spaces), or a custom test name such as `w_2`. |
+| `--timeout SECONDS` | Override the time limit. By default it's the problem's limit from `statement.md`, or `5` s if the statement has none. The header shows `(--timeout)` or `(default)` when the limit doesn't come from the statement. |
+| `-v`, `--verbose` | Also show the input and your output for passing tests. |
 
-### Verdicts
+### Which tests run
 
-| Verdict | Meaning |
-|---------|---------|
-| `OK`  | Output matches the expected output. |
-| `WA`  | Wrong answer: the program finished but its output differs. |
-| `RE`  | Runtime error: the program exited with a non-zero code (e.g. an uncaught exception). |
-| `TLE` | Time limit exceeded: the program ran longer than `--timeout`. |
+Tests are taken from the solution's own folder. Each `input<suffix>.txt` is paired with `expected_output<suffix>.txt`:
 
-When a test fails, the CLI prints its input, the expected output, what your program printed, and any error output.
+| Files | Shown as | Origin |
+|-------|----------|--------|
+| `input.txt` / `expected_output.txt` | `sample` | Codeforces (one sample) |
+| `input_2.txt` / `expected_output_2.txt` | `sample 2` | Codeforces (several samples) |
+| `input_w_2.txt` / `expected_output_w_2.txt` | `w_2` `custom` | You (`cf addtest`, or created by hand) |
+
+Samples run first, then custom tests.
+
+### Verdicts and what each one shows
+
+| Verdict | Meaning | Details printed |
+|---------|---------|-----------------|
+| `OK`  | Output matches. | Nothing (input and output with `-v`). |
+| `WA`  | Wrong answer: the program finished in time but printed something else. | The input, and expected output next to yours, line by line. `<- differs` marks the lines that don't match. Long outputs start just before the first difference, and missing or extra lines are pointed out. |
+| `RE`  | Runtime error: the program exited with a non-zero code (e.g. an uncaught exception). | The input, the exit code and the end of the error output (the traceback in Python). |
+| `TLE` | Time limit exceeded. | How long it took compared with the limit. If it finished, whether the output was right anyway. Anything it printed. |
+
+A slow solution is allowed to run up to about twice the limit, so you can see *how* slow it is, before it's stopped. Your machine isn't the judge, so treat times close to the limit as a warning rather than a precise verdict. Python startup alone takes about 20 ms.
+
+Anything your program writes to **stderr** is shown under a failing test but never compared. You can leave debug prints there.
 
 **Exit codes:** `0` means every test passed, `1` means at least one failed, `2` means a usage error (bad URL, missing file, compilation error, …). You can use the exit code in scripts, e.g. `uv run cf test && git commit -am "solve 4A"`.
 
@@ -174,6 +253,24 @@ The output is compared **token by token**, so extra spaces, tabs, blank lines an
 - which answer you print, on problems that accept several correct answers
 
 In those cases a `WA` may still be a correct answer. Compare the output yourself or submit it.
+
+## `cf addtest`: add your own test cases
+
+```bash
+uv run cf addtest NAME [-i INPUT] [-e EXPECTED] [--dir DIR] [--force]
+```
+
+Creates `input_NAME.txt` and `expected_output_NAME.txt` in the problem folder (the current directory, or `--dir`). From then on, `cf test` runs the new case together with the samples.
+
+```bash
+uv run cf addtest w_2 -i 2 -e NO                     # one-line input and output
+uv run cf addtest two_cases -i '2\n3\n1 2 3' -e '6'  # \n starts a new line
+uv run cf addtest big                                # no flags: paste input, Ctrl-D, paste expected output, Ctrl-D
+```
+
+- **Names** can use letters, digits, `_` and `-`, but can't be only digits, because those are reserved for the Codeforces samples (`input_2.txt`).
+- An existing test is never overwritten unless you pass `--force`.
+- For large inputs, write the two files yourself, e.g. with a small generator script. `cf test` picks up any `input_<name>.txt` that has a matching `expected_output_<name>.txt`.
 
 ---
 
@@ -344,6 +441,7 @@ uv run cf fetch https://codeforces.com/contest/1950/problem/B
 cd 800/1950B_Upscaling
 $EDITOR statement.md main.py         # read the problem, write the solution
 uv run cf test                       # iterate until everything is OK
+uv run cf addtest edge -i '1' -e 'NO' # add the edge cases the samples miss
 uv run cf test brute.py              # compare against a brute-force version
 cd ../.. && uv run cf rerate         # now and then: file recent problems under their rating
 ```
