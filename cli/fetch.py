@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -76,20 +77,23 @@ def _http_get(url: str, timeout: float = 20) -> str:
         return resp.read().decode("utf-8", errors="replace")
 
 
-def fetch_metadata(pid: ProblemId) -> dict | None:
-    """Rating, name and tags from the official API (None if unavailable)."""
-    if pid.gym:
-        return None
+def fetch_problemset() -> dict[tuple[int, str], dict] | None:
+    """Every problemset problem from the official API, keyed by (contestId, index)."""
     try:
         data = json.loads(_http_get(API_PROBLEMS, timeout=30))
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
         return None
     if data.get("status") != "OK":
         return None
-    for p in data["result"]["problems"]:
-        if p.get("contestId") == pid.contest and p.get("index") == pid.index:
-            return p
-    return None
+    return {(p["contestId"], p["index"]): p for p in data["result"]["problems"] if "contestId" in p}
+
+
+def fetch_metadata(pid: ProblemId) -> dict | None:
+    """Rating, name and tags from the official API (None if unavailable)."""
+    if pid.gym:
+        return None
+    problems = fetch_problemset()
+    return problems.get((pid.contest, pid.index)) if problems else None
 
 
 def fetch_page(pid: ProblemId) -> str:
@@ -250,10 +254,41 @@ def sample_filenames(n: int) -> list[tuple[str, str]]:
     return [(f"input_{i}.txt", f"expected_output_{i}.txt") for i in range(1, n + 1)]
 
 
-def write_problem(p: Problem, root: Path, force: bool = False) -> Path:
-    rating_dir = str(p.rating) if p.rating else "unrated"
-    folder = root / rating_dir / slug(f"{p.pid.code}_{p.name}")
-    if (folder / "statement.md").exists() and not force:
+UNRATED = "unrated"
+
+
+def rating_dir(rating: int | None) -> str:
+    return str(rating) if rating else UNRATED
+
+
+def find_saved(root: Path, code: str) -> list[Path]:
+    """Folders under any <rating>/ dir that already hold problem `code` (e.g. 2297F)."""
+    return sorted(d for d in root.glob(f"*/{code}_*") if (d / "statement.md").is_file())
+
+
+def move_problem(src: Path, dest: Path) -> None:
+    """Move a whole problem folder (solutions included); drop the old rating dir if empty."""
+    if dest.exists():
+        raise FetchError(f"Cannot move {src} to {dest}: the destination already exists.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dest))
+    if not any(src.parent.iterdir()):
+        src.parent.rmdir()
+
+
+def write_problem(p: Problem, root: Path, force: bool = False) -> tuple[Path, Path | None]:
+    """Write statement and samples. Returns (folder, previous folder if it was moved)."""
+    folder = root / rating_dir(p.rating) / slug(f"{p.pid.code}_{p.name}")
+    moved_from = None
+    elsewhere = [d for d in find_saved(root, p.pid.code) if d.resolve() != folder.resolve()]
+    if len(elsewhere) > 1 or (elsewhere and folder.exists()):
+        found = ", ".join(str(d) for d in elsewhere + ([folder] if folder.exists() else []))
+        raise FetchError(f"{p.pid.code} is saved in more than one place ({found}). Merge them by hand.")
+    if elsewhere:
+        # The rating changed since the last fetch (typically unrated -> rated): relocate it.
+        moved_from = elsewhere[0]
+        move_problem(moved_from, folder)
+    elif (folder / "statement.md").exists() and not force:
         raise FetchError(
             f"{folder} already exists. Use --force to overwrite the "
             "statement and sample files (your solution files are never touched)."
@@ -263,14 +298,16 @@ def write_problem(p: Problem, root: Path, force: bool = False) -> Path:
     for (inp, exp), (in_name, out_name) in zip(p.samples, sample_filenames(len(p.samples))):
         (folder / in_name).write_text(inp, encoding="utf-8")
         (folder / out_name).write_text(exp, encoding="utf-8")
-    return folder
+    return folder, moved_from
 
 
-def fetch(url: str, root: Path, html_file: Path | None = None, force: bool = False) -> tuple[Problem, Path]:
+def fetch(
+    url: str, root: Path, html_file: Path | None = None, force: bool = False
+) -> tuple[Problem, Path, Path | None]:
     pid = parse_url(url)
     html = html_file.read_text(encoding="utf-8", errors="replace") if html_file else fetch_page(pid)
     meta = fetch_metadata(pid)
     problem = parse_problem(html, pid, meta)
     if not problem.samples:
         raise FetchError("No sample tests found on the page.")
-    return problem, write_problem(problem, root, force)
+    return (problem, *write_problem(problem, root, force))

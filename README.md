@@ -4,6 +4,7 @@ A small command-line tool for practicing Codeforces problems locally:
 
 - **`cf fetch <url>`** downloads a problem and saves its statement as Markdown, plus its sample input and expected output.
 - **`cf test [solution]`** runs your solution on every sample and checks its output against the expected one.
+- **`cf rerate`** moves problems out of `unrated/` once Codeforces has given them a rating.
 
 ```
 $ uv run cf fetch https://codeforces.com/problemset/problem/4/A
@@ -52,7 +53,8 @@ Run every command through `uv run cf …`. It works from any folder inside the r
 ├── cli/
 │   ├── main.py           # argument parsing, output formatting
 │   ├── fetch.py          # URL parsing, Codeforces API, HTML → Markdown, file writing
-│   └── runner.py         # compiling/running solutions, comparing output
+│   ├── runner.py         # compiling/running solutions, comparing output
+│   └── rerate.py         # moving problems out of unrated/ once they are rated
 └── <rating>/             # created by `cf fetch`
     └── <id>_<Name>/
         ├── statement.md
@@ -89,11 +91,47 @@ When a problem has **more than one sample**, the files are numbered: `input_1.tx
 
 The **rating folder** is the problem's difficulty, e.g. `800` or `1500`. It comes from the official Codeforces API. Gym problems and problems without a rating go under `unrated/`.
 
+Codeforces rates a contest's problems only **a few days after the contest ends**, so a problem from a recent round goes under `unrated/` at first. Once it has a rating, either run `cf fetch` on it again or run [`cf rerate`](#cf-rerate-move-problems-once-they-are-rated). Both move the whole folder to the right rating folder.
+
+**Moving automatically.** If the problem is already saved under a different rating folder, typically `unrated/`, `cf fetch` moves the whole folder to the new one, **your solution files included**, and rewrites `statement.md` and the samples. You don't need `--force` for this. An `unrated/` folder left empty is deleted.
+
+```
+$ uv run cf fetch https://codeforces.com/problemset/problem/2297/F
+Moved unrated/2297F_Left_Right_Right_Left -> 2800/2297F_Left_Right_Right_Left (rating is now 2800)
+Saved 2297F. Left Right, Right Left... (rating 2800, 1 sample(s))
+```
+
+(2800 is only an example; the actual rating is whatever Codeforces assigns.)
+
 | Option | Meaning |
 |--------|---------|
 | `--root DIR` | Create the `<rating>/…` folders under `DIR` instead of the current directory. |
 | `--html FILE` | Read a saved copy of the problem page instead of downloading it (see [Troubleshooting](#troubleshooting)). |
 | `--force` | Overwrite an existing `statement.md` and sample files. Solution files are never touched. |
+
+## `cf rerate`: move problems once they are rated
+
+```bash
+uv run cf rerate [--root DIR] [--dry-run]
+```
+
+Checks every problem under `unrated/` against the Codeforces API in a single request. Each problem that now has a rating moves to `<rating>/`, solution files included, and the rating line in its `statement.md` is updated. Nothing is downloaded again, so your own changes to `statement.md` and the sample files stay as they are.
+
+```
+$ uv run cf rerate
+kept   unrated/2297F_Left_Right_Right_Left (not rated yet)
+moved  unrated/2A_Winner -> 1500/2A_Winner
+moved  unrated/4A_Watermelon -> 800/4A_Watermelon
+
+2/3 moved
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--root DIR` | The folder that holds `unrated/` (default: current directory). |
+| `--dry-run` | Only show what would be moved. |
+
+A problem stays where it is, with the reason shown, if Codeforces hasn't rated it yet, if it is a gym problem (gym problems never get a rating), or if the destination folder already exists. It's safe to run at any time, for example once a week.
 
 ## `cf test`: check a solution
 
@@ -307,6 +345,7 @@ cd 800/1950B_Upscaling
 $EDITOR statement.md main.py         # read the problem, write the solution
 uv run cf test                       # iterate until everything is OK
 uv run cf test brute.py              # compare against a brute-force version
+cd ../.. && uv run cf rerate         # now and then: file recent problems under their rating
 ```
 
 ## Troubleshooting
@@ -320,6 +359,8 @@ uv run cf test brute.py              # compare against a brute-force version
 The rating and tags still come from the official API.
 
 **`already exists. Use --force`**: the problem was fetched before. Add `--force` to fetch the statement and samples again. Your solution files are left alone.
+
+**`is saved in more than one place`**: the same problem exists in two rating folders, e.g. after copying a folder by hand. `cf fetch` doesn't pick one for you. Merge your solutions into a single folder, delete the other, and run it again.
 
 **`No main.py found`**: run the command inside the problem folder, or pass the solution file directly: `uv run cf test path/to/sol.cpp`.
 

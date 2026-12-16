@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .fetch import FetchError, fetch
+from .rerate import rerate
 from .runner import RunError, Verdict, run_tests
 
 COLORS = {
@@ -30,7 +31,9 @@ def _block(title: str, text: str) -> str:
 
 
 def cmd_fetch(args: argparse.Namespace) -> int:
-    problem, folder = fetch(args.url, Path(args.root), args.html, args.force)
+    problem, folder, moved_from = fetch(args.url, Path(args.root), args.html, args.force)
+    if moved_from:
+        print(f"Moved {moved_from} -> {folder} (rating is now {problem.rating or 'unrated'})")
     print(f"Saved {problem.pid.code}. {problem.name} "
           f"(rating {problem.rating or 'unrated'}, {len(problem.samples)} sample(s))")
     print(f"  -> {folder}")
@@ -54,6 +57,22 @@ def cmd_test(args: argparse.Namespace) -> int:
     return 0 if passed == len(results) else 1
 
 
+def cmd_rerate(args: argparse.Namespace) -> int:
+    results = rerate(Path(args.root), args.dry_run)
+    if not results:
+        print("Nothing to do: no problems under unrated/.")
+        return 0
+    verb = "would move" if args.dry_run else "moved"
+    for r in results:
+        if r.dest:
+            print(f"{verb}  {r.src} -> {r.dest}")
+        else:
+            print(f"kept   {r.src} ({r.reason})")
+    moved = sum(r.dest is not None for r in results)
+    print(f"\n{moved}/{len(results)} {verb}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cf", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -71,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--timeout", type=float, default=5.0, help="seconds per test (default: 5)")
     t.add_argument("-v", "--verbose", action="store_true", help="show output for passing tests too")
     t.set_defaults(func=cmd_test)
+
+    r = sub.add_parser("rerate", help="move problems out of unrated/ once Codeforces rates them")
+    r.add_argument("--root", default=".", help="folder holding the <rating> folders (default: current dir)")
+    r.add_argument("--dry-run", action="store_true", help="only show what would be moved")
+    r.set_defaults(func=cmd_rerate)
     return parser
 
 
