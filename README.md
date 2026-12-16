@@ -221,7 +221,7 @@ Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 [OK]  sample    25 ms
 
 1/1 passed
-Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste input, ---, expected output).
+Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste the input, Ctrl-D, then the expected output, Ctrl-D).
 ```
 
 The header shows the problem, its rating, the **time limit read from `statement.md`**, and which solution ran and why (`current problem`). Each test prints a verdict and how long it took.
@@ -231,9 +231,9 @@ The sample passes, but the solution is wrong: for `w = 2`, the only split is `1 
 ```
 $ uv run cf addtest w_2 -i 2 -e NO
 Added test 'w_2' to 4A (current problem, 800/4A_Watermelon)
-  input_w_2.txt
+  input_w_2.txt (1 line)
     2
-  expected_output_w_2.txt
+  expected_output_w_2.txt (1 line)
     NO
 Run it: uv run cf test --only w_2   (or all tests: uv run cf test)
 $ uv run cf addtest w_1 -i 1 -e NO
@@ -304,44 +304,44 @@ Solution: 800/12A_Super_Agent/main.py (Python)  ·  current problem
 [OK]  sample 2    22 ms
 
 2/2 passed
-Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste input, ---, expected output).
+Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste the input, Ctrl-D, then the expected output, Ctrl-D).
 ```
 
-**4. Add the cases the samples miss.** The first attempt never looks at the middle row. A grid whose only `X` is on the left of the middle row isn't symmetric, so the answer must be `NO`. To add a multi-line test, write **the input, a line with only `---`, then the expected output**. You can paste that block interactively:
+**4. Add the cases the samples miss.** The first attempt never looks at the middle row. A grid whose only `X` is on the left of the middle row isn't symmetric, so the answer must be `NO`. Run `cf addtest` with just a name, and it asks for the test in **two steps**, each ended with **Ctrl-D**:
 
 ```
 $ uv run cf addtest middle_row
-New test 'middle_row' for 12A. Paste the input, then a line with only ---, then the expected output.
-Finish with Ctrl-D on an empty line (Ctrl-C cancels).
+New test 'middle_row' for 12A, in 2 steps (Ctrl-C cancels, nothing is saved).
+
+Step 1/2. Paste the INPUT, then press Enter and Ctrl-D:
 ...
 X..
 ...
----
+<Ctrl-D>
+  got 3 lines of input
+
+Step 2/2. Paste the EXPECTED OUTPUT, then press Enter and Ctrl-D:
 NO
 <Ctrl-D>
+  got 1 line of expected output
+
 Added test 'middle_row' to 12A (current problem, 800/12A_Super_Agent)
-  input_middle_row.txt
+  input_middle_row.txt (3 lines)
     ...
     X..
     ...
-  expected_output_middle_row.txt
+  expected_output_middle_row.txt (1 line)
     NO
 Run it: uv run cf test --only middle_row   (or all tests: uv run cf test)
 ```
 
-…or write the same block as a heredoc, which is handy for adding several cases in one go:
+1. **Step 1:** paste the input grid exactly as it should be fed to your program, then press **Enter** and **Ctrl-D**. Ctrl-D tells the terminal the input is finished, and the CLI confirms how many lines it got.
+2. **Step 2:** paste the expected output, then press **Enter** and **Ctrl-D** again.
+3. `cf addtest` prints back both files it wrote, with their line counts, so you can check the grid went in as intended. **Ctrl-C** at any point cancels, and nothing is saved.
 
-```bash
-uv run cf addtest all_x <<'EOF'
-XXX
-XXX
-XXX
----
-YES
-EOF
-```
+Because input and output are pasted separately, there's no separator line to get wrong. Any content is safe, including rows of dashes like `---` or `----`.
 
-Each time, `cf addtest` prints back the files it wrote, so you can check the grid went in as intended.
+Add as many cases as you like the same way, e.g. `uv run cf addtest all_x` with input `XXX` / `XXX` / `XXX` and expected output `YES`.
 
 **5. Run everything again.** The new case catches the bug:
 
@@ -443,7 +443,7 @@ In those cases a `WA` may still be a correct answer. Compare the output yourself
 ## `cf addtest`: add your own test cases
 
 ```bash
-uv run cf addtest NAME [-i INPUT] [-e EXPECTED] [-p CODE] [--force]
+uv run cf addtest NAME [-i TEXT | -I FILE] [-e TEXT | -E FILE] [-p CODE] [--force]
 ```
 
 Creates `input_NAME.txt` and `expected_output_NAME.txt` and prints both files back so you can check them. From then on, `cf test` runs the new case together with the samples.
@@ -455,32 +455,45 @@ There are three ways to give the input and the expected output:
 | Situation | Command |
 |-----------|---------|
 | **One-line input and output** | `uv run cf addtest w_2 -i 2 -e NO` |
-| **Multi-line, typed or pasted** | `uv run cf addtest middle_row`, then paste the input, a `---` line and the expected output, and press Ctrl-D |
-| **Multi-line, from a file or script** | `uv run cf addtest middle_row < case.txt`, where `case.txt` uses the same `---` format, or a heredoc (below) |
+| **Multi-line, pasted** | `uv run cf addtest middle_row`, then follow the **2 steps**: paste the input and press Enter + Ctrl-D, then paste the expected output and press Enter + Ctrl-D |
+| **From files** (big inputs, generated data) | `uv run cf addtest big -I input.txt -E output.txt` |
 
-The `---` format is the input, a line containing only `---`, then the expected output:
+### Pasting in two steps
+
+With no `-i`/`-e`/`-I`/`-E`, `cf addtest` asks for the two parts one after the other:
 
 ```
-...        ← input (any number of lines)
-X..
-...
----        ← separator
-NO         ← expected output (any number of lines)
-```
-
-As a heredoc, which is easy to copy, keep in notes, or repeat for several cases:
-
-```bash
-uv run cf addtest middle_row <<'EOF'
+Step 1/2. Paste the INPUT, then press Enter and Ctrl-D:
 ...
 X..
 ...
----
+<Ctrl-D>
+  got 3 lines of input
+
+Step 2/2. Paste the EXPECTED OUTPUT, then press Enter and Ctrl-D:
 NO
-EOF
+<Ctrl-D>
+  got 1 line of expected output
 ```
 
-You can also mix the two: give one part as a flag and send the other on stdin. For example, `uv run cf addtest big -e 42 < big_input.txt` reads the whole input from a file, with no `---` needed. With flags, a typed `\n` starts a new line (`-i 'X..\n...\n..X'`), but for grids the `---` block is easier to read.
+- **Ctrl-D ends each step.** Press it at the start of an empty line, which is why the prompt says "Enter and Ctrl-D". An extra blank line at the end is ignored.
+- **Nothing to get wrong:** there's no separator line, so the data can contain anything, dashes included.
+- **If a step is empty** (Ctrl-D right away), nothing is saved and you get an error.
+- **Ctrl-C** cancels at any point, and nothing is saved.
+- **Check the result:** the final output shows both files with their line counts.
+
+### Mixing flags, files and pasting
+
+Each part can come from a different place:
+
+| Part | As text | From a file | Pasted / piped |
+|------|---------|-------------|----------------|
+| input | `-i '2\n3'` | `-I input.txt` | if neither is given |
+| expected output | `-e YES` | `-E output.txt` | if neither is given |
+
+- **When only one part is given as a flag,** the other is read from stdin. In a terminal that's a single paste step. You can also pipe it: `uv run cf addtest big -e 42 < big_input.txt`.
+- **When piping (no terminal), give at least one part as a flag.** A keyboard signal can't separate two parts in a pipe, so `cf addtest` asks you to add `-e`/`-E` (or `-i`/`-I`) instead of guessing.
+- **In `-i` and `-e` text,** `\n` starts a new line. For grids, pasting or `-I` is easier to read.
 
 See the [12A Super Agent walkthrough](#walkthrough-12a-super-agent-multi-line-input) for a complete example.
 
@@ -488,7 +501,7 @@ See the [12A Super Agent walkthrough](#walkthrough-12a-super-agent-multi-line-in
 
 - **Names** can use letters, digits, `_` and `-`, but can't be only digits, because those are reserved for the Codeforces samples (`input_2.txt`).
 - An existing test is never overwritten unless you pass `--force`.
-- For large inputs, write the two files yourself, e.g. with a small generator script. `cf test` picks up any `input_<name>.txt` that has a matching `expected_output_<name>.txt`.
+- For large inputs, generate them into files and use `-I`/`-E`, or write `input_<name>.txt` and `expected_output_<name>.txt` into the problem folder yourself. `cf test` picks up any such pair.
 
 ---
 
@@ -658,7 +671,7 @@ int main(void) {
 uv run cf fetch https://codeforces.com/contest/1950/problem/B   # now the current problem
 $EDITOR 800/1950B_Upscaling/statement.md 800/1950B_Upscaling/main.py
 uv run cf test                       # iterate until everything is OK
-uv run cf addtest edge               # paste input, ---, expected output, Ctrl-D
+uv run cf addtest edge               # step 1: paste input + Ctrl-D, step 2: expected output + Ctrl-D
 uv run cf test brute.py              # compare against a brute-force version
 uv run cf list                       # what you've fetched and how each one stands
 uv run cf fetch <older problem url>  # make an older problem current again (nothing is downloaded)

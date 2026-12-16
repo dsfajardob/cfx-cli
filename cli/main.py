@@ -9,7 +9,7 @@ from pathlib import Path
 from .fetch import FetchError, FetchStatus, fetch
 from .report import display_path, paint, render
 from .rerate import rerate
-from .runner import SEPARATOR, RunError, Verdict, add_test, run_tests, split_case
+from .runner import RunError, Verdict, add_test, run_tests
 from .workspace import (
     LastRun, Source, find_root, folder_code, get_current, list_problems, record_result,
     resolve_problem, resolve_test_target, set_current,
@@ -116,8 +116,33 @@ def cmd_test(args: argparse.Namespace) -> int:
     return 0 if passed == len(run.results) else 1
 
 
-def _unescape(value: str | None) -> str | None:
-    return None if value is None else value.replace("\\n", "\n")
+def _flag_text(text: str | None, file: Path | None, what: str) -> str | None:
+    """A part given on the command line: -i/-e text (\\n = newline) or -I/-E file."""
+    if text is not None and file is not None:
+        raise RunError(f"Give the {what} either as text or as a file, not both.")
+    if file is not None:
+        if not file.is_file():
+            raise RunError(f"{file} is not a file.")
+        return file.read_text(encoding="utf-8")
+    return None if text is None else text.replace("\\n", "\n")
+
+
+def _lines(n: int) -> str:
+    return f"{n} line" + ("" if n == 1 else "s")
+
+
+def _paste(what: str, step: str) -> str:
+    """Read one part from stdin; in a terminal, prompt for it and end it with Ctrl-D."""
+    interactive = sys.stdin.isatty()
+    if interactive:
+        print(f"{step}Paste the {what.upper()}, then press Enter and Ctrl-D:", file=sys.stderr)
+    text = sys.stdin.read()
+    if not text.strip():
+        raise RunError(f"Nothing was pasted for the {what}, so no test was added.")
+    if interactive:
+        count = len(text.strip("\n").splitlines())
+        print(paint(f"  got {_lines(count)} of {what}", "dim") + "\n", file=sys.stderr)
+    return text
 
 
 def _preview(path: Path, max_lines: int = 10) -> list[str]:
@@ -125,7 +150,7 @@ def _preview(path: Path, max_lines: int = 10) -> list[str]:
     shown = [f"    {line}" for line in lines[:max_lines]]
     if len(lines) > max_lines:
         shown.append(f"    … {len(lines) - max_lines} more lines")
-    return [f"  {path.name}"] + shown
+    return [f"  {path.name} ({_lines(len(lines))})"] + shown
 
 
 def cmd_addtest(args: argparse.Namespace) -> int:
@@ -133,25 +158,25 @@ def cmd_addtest(args: argparse.Namespace) -> int:
     folder, source = resolve_problem(args.problem, root)
     code = folder_code(folder) or folder.name
 
-    input_text, expected_text = _unescape(args.input), _unescape(args.expected)
-    if input_text is None or expected_text is None:
-        if sys.stdin.isatty():
-            if input_text is None and expected_text is None:
-                how = (f"Paste the input, then a line with only {SEPARATOR}, then the expected output.\n"
-                       "Finish with Ctrl-D on an empty line (Ctrl-C cancels).")
-            else:
-                missing = "input" if input_text is None else "expected output"
-                how = f"Paste the {missing}, then press Ctrl-D on an empty line (Ctrl-C cancels)."
-            print(f"New test '{args.name}' for {code}. {how}", file=sys.stderr)
-        text = sys.stdin.read()
-        if input_text is None and expected_text is None:
-            input_text, expected_text = split_case(text)
-        elif not text.strip():
-            raise RunError("Nothing was pasted.")
-        elif input_text is None:
-            input_text = text
-        else:
-            expected_text = text
+    input_text = _flag_text(args.input, args.input_file, "input")
+    expected_text = _flag_text(args.expected, args.expected_file, "expected output")
+
+    if input_text is None and expected_text is None:
+        # Two steps, separated by Ctrl-D: no marker line, so any content is safe.
+        if not sys.stdin.isatty():
+            raise RunError(
+                "Piped input can only fill one part. Give the other as a flag, e.g.\n"
+                f"  uv run cf addtest {args.name} -e YES < input.txt\n"
+                f"or give both as files: uv run cf addtest {args.name} -I input.txt -E output.txt"
+            )
+        print(f"New test '{args.name}' for {code}, in 2 steps (Ctrl-C cancels, nothing is saved).\n",
+              file=sys.stderr)
+        input_text = _paste("input", "Step 1/2. ")
+        expected_text = _paste("expected output", "Step 2/2. ")
+    elif input_text is None:
+        input_text = _paste("input", "")
+    elif expected_text is None:
+        expected_text = _paste("expected output", "")
 
     inp, exp = add_test(folder, args.name, input_text, expected_text, args.force)
     where = {Source.CWD: " (this folder)", Source.CURRENT: f" (current problem, {_rel(folder)})",
@@ -231,14 +256,20 @@ def build_parser() -> argparse.ArgumentParser:
         description="Add a custom test case (input_NAME.txt + expected_output_NAME.txt) to the "
                     "problem you're in, or else the current problem (last fetched).",
         epilog=(
-            "Without -i/-e, paste the input, a line with only ---, and the expected output:\n\n"
-            "  $ uv run cf addtest middle\n  X..\n  ...\n  ..X\n  ---\n  YES\n  <Ctrl-D>\n\n"
-            "The same block can come from a file (cf addtest middle < case.txt) or a heredoc."
+            "Without flags it asks in two steps; Ctrl-D ends each one:\n\n"
+            "  $ uv run cf addtest middle\n"
+            "  Step 1/2. Paste the INPUT, then press Enter and Ctrl-D:\n"
+            "  X..\n  ...\n  ..X\n  <Ctrl-D>\n"
+            "  Step 2/2. Paste the EXPECTED OUTPUT, then press Enter and Ctrl-D:\n"
+            "  YES\n  <Ctrl-D>\n\n"
+            "From files or scripts:  -I input.txt -E output.txt   or   -e YES < input.txt"
         ),
     )
     a.add_argument("name", help="test name, e.g. w_2 (creates input_w_2.txt and expected_output_w_2.txt)")
-    a.add_argument("-i", "--input", help="test input; \\n starts a new line (read from stdin if omitted)")
-    a.add_argument("-e", "--expected", help="expected output; \\n starts a new line (read from stdin if omitted)")
+    a.add_argument("-i", "--input", metavar="TEXT", help="test input as text; \\n starts a new line")
+    a.add_argument("-e", "--expected", metavar="TEXT", help="expected output as text; \\n starts a new line")
+    a.add_argument("-I", "--input-file", type=Path, metavar="FILE", help="read the test input from FILE")
+    a.add_argument("-E", "--expected-file", type=Path, metavar="FILE", help="read the expected output from FILE")
     a.add_argument("-p", "--problem", "--dir", dest="problem", metavar="CODE",
                    help="problem code (4A) or folder (default: this folder's problem, else the current one)")
     a.add_argument("--force", action="store_true", help="replace a test with the same name")
@@ -257,6 +288,9 @@ def main(argv: list[str] | None = None) -> int:
     except (FetchError, RunError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("\nCancelled, nothing was saved.", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":
