@@ -1,0 +1,20 @@
+[project]
+name = "codeforces-cli"
+version = "0.1.0"
+description = "Fetch Codeforces problems and test solutions against the samples"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "markdownify>=1.2.4",
+]
+
+[project.scripts]
+cf = "cli.main:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "cli"
+module-root = ""
