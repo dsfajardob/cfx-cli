@@ -14,7 +14,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup, Tag
 from markdownify import markdownify
 
-USER_AGENT = "codeforces-cli/0.1 (personal practice tool)"
+USER_AGENT = "cfx/0.1 (personal practice tool)"
 API_PROBLEMS = "https://codeforces.com/api/problemset.problems"
 
 URL_PATTERNS = [
@@ -115,7 +115,7 @@ def _blocked_msg(pid: ProblemId, reason: str) -> str:
         "automated requests behind a Cloudflare check. Workaround:\n"
         f"  1. Open {pid.url} in your browser\n"
         "  2. Save the page (Cmd+S, 'Webpage, HTML Only') e.g. as page.html\n"
-        f"  3. Run: cf fetch {pid.url} --html page.html"
+        f"  3. Run: cfx fetch {pid.url} --html page.html"
     )
 
 

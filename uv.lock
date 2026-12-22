@@ -16,7 +16,7 @@ wheels = [
 ]
 
 [[package]]
-name = "codeforces-cli"
+name = "cfx"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

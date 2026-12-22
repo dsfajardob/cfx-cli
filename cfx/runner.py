@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
-BUILD_DIR = ".cf_build"
+BUILD_DIR = ".cfx_build"
 DEFAULT_LIMIT = 5.0  # seconds, when statement.md has no time limit
 TEST_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 
@@ -125,7 +125,7 @@ def resolve_solution(target: Path) -> Path:
         if mains:
             return mains[0]
         raise RunError(f"No solution in {target} yet: create main.py there (or main.cpp, main.java, …), "
-                       "or name the file, e.g. `cf test brute.py`.")
+                       "or name the file, e.g. `cfx test brute.py`.")
     if target.is_file():
         return target
     raise RunError(f"{target} does not exist.")

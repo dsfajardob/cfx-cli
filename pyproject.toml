@@ -1,5 +1,5 @@
 [project]
-name = "codeforces-cli"
+name = "cfx"
 version = "0.1.0"
 description = "Fetch Codeforces problems and test solutions against the samples"
 requires-python = ">=3.12"
@@ -9,12 +9,12 @@ dependencies = [
 ]
 
 [project.scripts]
-cf = "cli.main:main"
+cfx = "cfx.main:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<1"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "cli"
+module-name = "cfx"
 module-root = ""

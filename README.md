@@ -1,19 +1,19 @@
-# Codeforces CLI (`cf`)
+# Codeforces CLI (`cfx`)
 
 A small command-line tool for practicing Codeforces problems locally:
 
-- **`cf fetch <url>`** downloads a problem and saves its statement as Markdown, plus its sample input and expected output. It also becomes the **current problem**.
-- **`cf list`** shows every problem you've fetched, with its solution files and last test result.
-- **`cf test [solution]`** runs your solution on every sample and every custom test, and checks its output against the expected one.
-- **`cf addtest <name>`** adds your own test case next to the samples.
-- **`cf rerate`** moves problems out of `unrated/` once Codeforces has given them a rating.
+- **`cfx fetch <url>`** downloads a problem and saves its statement as Markdown, plus its sample input and expected output. It also becomes the **current problem**.
+- **`cfx list`** shows every problem you've fetched, with its solution files and last test result.
+- **`cfx test [solution]`** runs your solution on every sample and every custom test, and checks its output against the expected one.
+- **`cfx addtest <name>`** adds your own test case next to the samples.
+- **`cfx rerate`** moves problems out of `unrated/` once Codeforces has given them a rating.
 
 ```
-$ uv run cf fetch https://codeforces.com/problemset/problem/4/A
+$ uv run cfx fetch https://codeforces.com/problemset/problem/4/A
 Saved 4A. Watermelon (rating 800, 1 sample(s)): 800/4A_Watermelon
-Current problem: 4A. `uv run cf test` and `uv run cf addtest` now use it from any folder.
+Current problem: 4A. `uv run cfx test` and `uv run cfx addtest` now use it from any folder.
 
-$ uv run cf test
+$ uv run cfx test
 4A. Watermelon  ·  rating 800  ·  time limit 1 s
 Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 
@@ -45,28 +45,28 @@ See the [4A Watermelon walkthrough](#walkthrough-4a-watermelon) for a full examp
 
 ```bash
 git clone <this repo> && cd codeforces
-uv sync              # creates .venv and installs the `cf` command into it
-uv run cf --help
+uv sync              # creates .venv and installs the `cfx` command into it
+uv run cfx --help
 ```
 
-Run every command through `uv run cf …`. It works from any folder inside the repo, including a problem folder. Problems are always saved under the repo root, the nearest folder above you that has `pyproject.toml` or `.cf_state.json`. If you'd rather type plain `cf`, activate the environment first with `source .venv/bin/activate`.
+Run every command through `uv run cfx …`. It works from any folder inside the repo, including a problem folder. Problems are always saved under the repo root, the nearest folder above you that has `pyproject.toml` or `.cfx_state.json`. If you'd rather type plain `cfx`, activate the environment first with `source .venv/bin/activate`.
 
 ## Project layout
 
 ```
 .
-├── pyproject.toml        # uv project + `cf` entry point
+├── pyproject.toml        # uv project + `cfx` entry point
 ├── uv.lock
 ├── .python-version
-├── .cf_state.json        # current problem + last test results (created by cf, git-ignored)
-├── cli/
+├── .cfx_state.json       # current problem + last test results (created by cfx, git-ignored)
+├── cfx/
 │   ├── main.py           # argument parsing, command output
-│   ├── workspace.py      # repo root, current problem, `cf list`, finding a command's problem
+│   ├── workspace.py      # repo root, current problem, `cfx list`, finding a command's problem
 │   ├── fetch.py          # URL parsing, Codeforces API, HTML → Markdown, file writing
 │   ├── runner.py         # finding tests, compiling/running solutions, comparing output
-│   ├── report.py         # the `cf test` output (verdicts, diffs, summary)
+│   ├── report.py         # the `cfx test` output (verdicts, diffs, summary)
 │   └── rerate.py         # moving problems out of unrated/ once they are rated
-└── <rating>/             # created by `cf fetch`
+└── <rating>/             # created by `cfx fetch`
     └── <id>_<Name>/
         ├── statement.md
         ├── input.txt
@@ -78,30 +78,30 @@ Run every command through `uv run cf …`. It works from any folder inside the r
 
 ## The current problem
 
-Every `cf fetch` makes the fetched problem the **current problem**. `cf test` and `cf addtest` then work on it from any folder in the repo, so there's no `cd`-ing into `800/4A_Watermelon/` and no long paths to type.
+Every `cfx fetch` makes the fetched problem the **current problem**. `cfx test` and `cfx addtest` then work on it from any folder in the repo, so there's no `cd`-ing into `800/4A_Watermelon/` and no long paths to type.
 
 A command picks its problem using the first rule that applies:
 
 | # | Rule | Example | Header note |
 |---|------|---------|-------------|
-| 1 | **You name it**: a problem code, a folder or a file path | `cf test 4A`, `cf addtest -p 4A …`, `cf test 800/4A_Watermelon/brute.py` | none |
-| 2 | **You're inside a problem folder** | `cd 800/4A_Watermelon && cf test` | `this folder` |
-| 3 | **Otherwise, the current problem** (last fetched) | `cf test` from the repo root | `current problem` |
+| 1 | **You name it**: a problem code, a folder or a file path | `cfx test 4A`, `cfx addtest -p 4A …`, `cfx test 800/4A_Watermelon/brute.py` | none |
+| 2 | **You're inside a problem folder** | `cd 800/4A_Watermelon && cfx test` | `this folder` |
+| 3 | **Otherwise, the current problem** (last fetched) | `cfx test` from the repo root | `current problem` |
 
-The `cf test` header shows which rule was used (`Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem`), so you always know what ran.
+The `cfx test` header shows which rule was used (`Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem`), so you always know what ran.
 
-- **Switch back to an older problem:** fetch it again. `cf fetch` on a problem you already have downloads nothing; it only makes that problem current again (and moves it if it has since been rated).
-- **Test another file of the current problem:** give its name. `cf test brute.py` runs `brute.py` in the current problem's folder. Add `-p 12A` to pick another problem's file.
-- **Where it's stored:** `.cf_state.json` in the repo root. Git ignores it, since it's personal state. Deleting it is harmless: you only lose the current problem and the last-test column of `cf list`.
+- **Switch back to an older problem:** fetch it again. `cfx fetch` on a problem you already have downloads nothing; it only makes that problem current again (and moves it if it has since been rated).
+- **Test another file of the current problem:** give its name. `cfx test brute.py` runs `brute.py` in the current problem's folder. Add `-p 12A` to pick another problem's file.
+- **Where it's stored:** `.cfx_state.json` in the repo root. Git ignores it, since it's personal state. Deleting it is harmless: you only lose the current problem and the last-test column of `cfx list`.
 
-## `cf list`: see what you've fetched
+## `cfx list`: see what you've fetched
 
 ```bash
-uv run cf list [--root DIR]
+uv run cfx list [--root DIR]
 ```
 
 ```
-$ uv run cf list
+$ uv run cfx list
    problem  name                        rating  solution           tests        last test
    4A       Watermelon                     800  main.py            5 (4 yours)  4/5 passed
 *  12A      Super Agent                    800  brute.py, main.py  4 (2 yours)  4/4 passed
@@ -116,15 +116,15 @@ Problems are sorted by rating (unrated last), then by code. `*` marks the curren
 | Column | Meaning |
 |--------|---------|
 | `solution` | Solution files in the folder (`.py`, `.cpp`, `.c`, `.java`, `.js`); `-` if you haven't started. |
-| `tests` | Number of tests; `(N yours)` counts the ones you added with `cf addtest`. |
-| `last test` | Result of the last full `cf test` run. It shows `main.*` if that was tested, otherwise the most recently tested file, named in brackets. Green means all passed, red means some failed. Yellow **`outdated: re-run`** means the solution or the tests changed after that run. `not run` means it was never tested. |
+| `tests` | Number of tests; `(N yours)` counts the ones you added with `cfx addtest`. |
+| `last test` | Result of the last full `cfx test` run. It shows `main.*` if that was tested, otherwise the most recently tested file, named in brackets. Green means all passed, red means some failed. Yellow **`outdated: re-run`** means the solution or the tests changed after that run. `not run` means it was never tested. |
 
-`cf test --only NAME` runs only part of the tests, so it doesn't update `last test`.
+`cfx test --only NAME` runs only part of the tests, so it doesn't update `last test`.
 
-## `cf fetch`: download a problem
+## `cfx fetch`: download a problem
 
 ```bash
-uv run cf fetch <url> [--root DIR] [--html FILE] [--force]
+uv run cfx fetch <url> [--root DIR] [--html FILE] [--force]
 ```
 
 Accepted URL forms:
@@ -147,19 +147,19 @@ When a problem has **more than one sample**, the files are numbered: `input_1.tx
 
 The **rating folder** is the problem's difficulty, e.g. `800` or `1500`. It comes from the official Codeforces API. Gym problems and problems without a rating go under `unrated/`.
 
-Codeforces rates a contest's problems only **a few days after the contest ends**, so a problem from a recent round goes under `unrated/` at first. Once it has a rating, either run `cf fetch` on it again or run [`cf rerate`](#cf-rerate-move-problems-once-they-are-rated). Both move the whole folder to the right rating folder.
+Codeforces rates a contest's problems only **a few days after the contest ends**, so a problem from a recent round goes under `unrated/` at first. Once it has a rating, either run `cfx fetch` on it again or run [`cfx rerate`](#cfx-rerate-move-problems-once-they-are-rated). Both move the whole folder to the right rating folder.
 
-**Fetching a problem you already have** downloads nothing; it only makes the problem current again. There's one exception: if Codeforces has rated it since, typically while it sat in `unrated/`, `cf fetch` moves the whole folder to the new rating folder, **your solution files included**, and updates the rating in `statement.md`. An `unrated/` folder left empty is deleted.
+**Fetching a problem you already have** downloads nothing; it only makes the problem current again. There's one exception: if Codeforces has rated it since, typically while it sat in `unrated/`, `cfx fetch` moves the whole folder to the new rating folder, **your solution files included**, and updates the rating in `statement.md`. An `unrated/` folder left empty is deleted.
 
 ```
-$ uv run cf fetch https://codeforces.com/problemset/problem/4/A
+$ uv run cfx fetch https://codeforces.com/problemset/problem/4/A
 4A. Watermelon is already saved (rating 800): 800/4A_Watermelon
 Nothing downloaded. Use --force to download the statement and samples again.
-Current problem: 4A. `uv run cf test` and `uv run cf addtest` now use it from any folder.
+Current problem: 4A. `uv run cfx test` and `uv run cfx addtest` now use it from any folder.
 
-$ uv run cf fetch https://codeforces.com/problemset/problem/2297/F
+$ uv run cfx fetch https://codeforces.com/problemset/problem/2297/F
 2297F. Left Right, Right Left... now has a rating: moved unrated/2297F_Left_Right_Right_Left -> 2800/2297F_Left_Right_Right_Left
-Current problem: 2297F. `uv run cf test` and `uv run cf addtest` now use it from any folder.
+Current problem: 2297F. `uv run cfx test` and `uv run cfx addtest` now use it from any folder.
 ```
 
 (2800 is only an example; the actual rating is whatever Codeforces assigns.)
@@ -170,16 +170,16 @@ Current problem: 2297F. `uv run cf test` and `uv run cf addtest` now use it from
 | `--html FILE` | Read a saved copy of the problem page instead of downloading it (see [Troubleshooting](#troubleshooting)). |
 | `--force` | Download again even if the problem is already saved, overwriting `statement.md` and the sample files. Solution files and your own tests are never touched. |
 
-## `cf rerate`: move problems once they are rated
+## `cfx rerate`: move problems once they are rated
 
 ```bash
-uv run cf rerate [--root DIR] [--dry-run]
+uv run cfx rerate [--root DIR] [--dry-run]
 ```
 
 Checks every problem under `unrated/` against the Codeforces API in a single request. Each problem that now has a rating moves to `<rating>/`, solution files included, and the rating line in its `statement.md` is updated. Nothing is downloaded again, so your own changes to `statement.md` and the sample files stay as they are.
 
 ```
-$ uv run cf rerate
+$ uv run cfx rerate
 kept   unrated/2297F_Left_Right_Right_Left (not rated yet)
 moved  unrated/2A_Winner -> 1500/2A_Winner
 moved  unrated/4A_Watermelon -> 800/4A_Watermelon
@@ -194,57 +194,57 @@ moved  unrated/4A_Watermelon -> 800/4A_Watermelon
 
 A problem stays where it is, with the reason shown, if Codeforces hasn't rated it yet, if it is a gym problem (gym problems never get a rating), or if the destination folder already exists. It's safe to run at any time, for example once a week.
 
-## `cf test`: check a solution
+## `cfx test`: check a solution
 
 ```bash
-uv run cf test [target] [-p CODE] [--only NAME] [--timeout SECONDS] [-v]
+uv run cfx test [target] [-p CODE] [--only NAME] [--timeout SECONDS] [-v]
 ```
 
 With no target, it tests `main.py` of the [current problem](#the-current-problem), or of the problem folder you're in.
 
 ### Walkthrough: 4A Watermelon
 
-[4A Watermelon](https://codeforces.com/problemset/problem/4/A) asks whether a watermelon weighing `w` kilos can be split into two parts, each with an even, positive weight. After `uv run cf fetch https://codeforces.com/problemset/problem/4/A`, the folder `800/4A_Watermelon/` holds the statement and the one sample (`8` → `YES`), and 4A is the current problem. Write a first attempt in `800/4A_Watermelon/main.py`:
+[4A Watermelon](https://codeforces.com/problemset/problem/4/A) asks whether a watermelon weighing `w` kilos can be split into two parts, each with an even, positive weight. After `uv run cfx fetch https://codeforces.com/problemset/problem/4/A`, the folder `800/4A_Watermelon/` holds the statement and the one sample (`8` → `YES`), and 4A is the current problem. Write a first attempt in `800/4A_Watermelon/main.py`:
 
 ```python
 w = int(input())
 print("YES" if w % 2 == 0 else "NO")
 ```
 
-Run `cf test`. There's no need to `cd`, because 4A is the current problem:
+Run `cfx test`. There's no need to `cd`, because 4A is the current problem:
 
 ```
-$ uv run cf test
+$ uv run cfx test
 4A. Watermelon  ·  rating 800  ·  time limit 1 s
 Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 
 [OK]  sample    25 ms
 
 1/1 passed
-Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste the input, Ctrl-D, then the expected output, Ctrl-D).
+Samples only cover a few cases: add your own with `uv run cfx addtest <name>` (paste the input, Ctrl-D, then the expected output, Ctrl-D).
 ```
 
 The header shows the problem, its rating, the **time limit read from `statement.md`**, and which solution ran and why (`current problem`). Each test prints a verdict and how long it took.
 
-The sample passes, but the solution is wrong: for `w = 2`, the only split is `1 + 1`, so the answer is `NO`. Add that case as a custom test with [`cf addtest`](#cf-addtest-add-your-own-test-cases), plus a few more edge cases:
+The sample passes, but the solution is wrong: for `w = 2`, the only split is `1 + 1`, so the answer is `NO`. Add that case as a custom test with [`cfx addtest`](#cfx-addtest-add-your-own-test-cases), plus a few more edge cases:
 
 ```
-$ uv run cf addtest w_2 -i 2 -e NO
+$ uv run cfx addtest w_2 -i 2 -e NO
 Added test 'w_2' to 4A (current problem, 800/4A_Watermelon)
   input_w_2.txt (1 line)
     2
   expected_output_w_2.txt (1 line)
     NO
-Run it: uv run cf test --only w_2   (or all tests: uv run cf test)
-$ uv run cf addtest w_1 -i 1 -e NO
-$ uv run cf addtest odd -i 7 -e NO
-$ uv run cf addtest w_100 -i 100 -e YES
+Run it: uv run cfx test --only w_2   (or all tests: uv run cfx test)
+$ uv run cfx addtest w_1 -i 1 -e NO
+$ uv run cfx addtest odd -i 7 -e NO
+$ uv run cfx addtest w_100 -i 100 -e YES
 ```
 
 Run the tests again. The failing case shows its input and a side-by-side comparison of the expected output and yours:
 
 ```
-$ uv run cf test
+$ uv run cfx test
 4A. Watermelon  ·  rating 800  ·  time limit 1 s
 Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 
@@ -262,7 +262,7 @@ Solution: 800/4A_Watermelon/main.py (Python)  ·  current problem
 4/5 passed  ·  failed: w_2 (WA)
 ```
 
-Fix the code (`w > 2 and w % 2 == 0`) and re-run until everything passes. To re-run only the case you're fixing, use `uv run cf test --only w_2`. If you've fetched another problem in the meantime, name this one: `uv run cf test 4A`.
+Fix the code (`w > 2 and w % 2 == 0`) and re-run until everything passes. To re-run only the case you're fixing, use `uv run cfx test --only w_2`. If you've fetched another problem in the meantime, name this one: `uv run cfx test 4A`.
 
 ### Walkthrough: 12A Super Agent (multi-line input)
 
@@ -271,9 +271,9 @@ Fix the code (`w > 2 and w % 2 == 0`) and re-run until everything passes. To re-
 **1. Fetch the problem.** It has two samples, so the files are numbered:
 
 ```
-$ uv run cf fetch https://codeforces.com/problemset/problem/12/A
+$ uv run cfx fetch https://codeforces.com/problemset/problem/12/A
 Saved 12A. Super Agent (rating 800, 2 sample(s)): 800/12A_Super_Agent
-Current problem: 12A. `uv run cf test` and `uv run cf addtest` now use it from any folder.
+Current problem: 12A. `uv run cfx test` and `uv run cfx addtest` now use it from any folder.
 
 $ ls 800/12A_Super_Agent
 expected_output_1.txt  expected_output_2.txt  input_1.txt  input_2.txt  statement.md
@@ -293,10 +293,10 @@ g = [input() for _ in range(3)]   # read the 3 rows of the grid
 print("YES" if g[0] == g[2][::-1] else "NO")
 ```
 
-**3. Run the samples.** 12A is now the current problem, so a bare `cf test` picks it. Both samples pass:
+**3. Run the samples.** 12A is now the current problem, so a bare `cfx test` picks it. Both samples pass:
 
 ```
-$ uv run cf test
+$ uv run cfx test
 12A. Super Agent  ·  rating 800  ·  time limit 2 s
 Solution: 800/12A_Super_Agent/main.py (Python)  ·  current problem
 
@@ -304,13 +304,13 @@ Solution: 800/12A_Super_Agent/main.py (Python)  ·  current problem
 [OK]  sample 2    22 ms
 
 2/2 passed
-Samples only cover a few cases: add your own with `uv run cf addtest <name>` (paste the input, Ctrl-D, then the expected output, Ctrl-D).
+Samples only cover a few cases: add your own with `uv run cfx addtest <name>` (paste the input, Ctrl-D, then the expected output, Ctrl-D).
 ```
 
-**4. Add the cases the samples miss.** The first attempt never looks at the middle row. A grid whose only `X` is on the left of the middle row isn't symmetric, so the answer must be `NO`. Run `cf addtest` with just a name, and it asks for the test in **two steps**, each ended with **Ctrl-D**:
+**4. Add the cases the samples miss.** The first attempt never looks at the middle row. A grid whose only `X` is on the left of the middle row isn't symmetric, so the answer must be `NO`. Run `cfx addtest` with just a name, and it asks for the test in **two steps**, each ended with **Ctrl-D**:
 
 ```
-$ uv run cf addtest middle_row
+$ uv run cfx addtest middle_row
 New test 'middle_row' for 12A, in 2 steps (Ctrl-C cancels, nothing is saved).
 
 Step 1/2. Paste the INPUT, then press Enter and Ctrl-D:
@@ -332,21 +332,21 @@ Added test 'middle_row' to 12A (current problem, 800/12A_Super_Agent)
     ...
   expected_output_middle_row.txt (1 line)
     NO
-Run it: uv run cf test --only middle_row   (or all tests: uv run cf test)
+Run it: uv run cfx test --only middle_row   (or all tests: uv run cfx test)
 ```
 
 1. **Step 1:** paste the input grid exactly as it should be fed to your program, then press **Enter** and **Ctrl-D**. Ctrl-D tells the terminal the input is finished, and the CLI confirms how many lines it got.
 2. **Step 2:** paste the expected output, then press **Enter** and **Ctrl-D** again.
-3. `cf addtest` prints back both files it wrote, with their line counts, so you can check the grid went in as intended. **Ctrl-C** at any point cancels, and nothing is saved.
+3. `cfx addtest` prints back both files it wrote, with their line counts, so you can check the grid went in as intended. **Ctrl-C** at any point cancels, and nothing is saved.
 
 Because input and output are pasted separately, there's no separator line to get wrong. Any content is safe, including rows of dashes like `---` or `----`.
 
-Add as many cases as you like the same way, e.g. `uv run cf addtest all_x` with input `XXX` / `XXX` / `XXX` and expected output `YES`.
+Add as many cases as you like the same way, e.g. `uv run cfx addtest all_x` with input `XXX` / `XXX` / `XXX` and expected output `YES`.
 
 **5. Run everything again.** The new case catches the bug:
 
 ```
-$ uv run cf test
+$ uv run cfx test
 12A. Super Agent  ·  rating 800  ·  time limit 2 s
 Solution: 800/12A_Super_Agent/main.py (Python)  ·  current problem
 
@@ -372,7 +372,7 @@ print("YES" if all(g[i][j] == g[2 - i][2 - j] for i in range(3) for j in range(3
 ```
 
 ```
-$ uv run cf test
+$ uv run cfx test
 …
 [OK]  sample 1      22 ms
 [OK]  sample 2      21 ms
@@ -382,7 +382,7 @@ $ uv run cf test
 4/4 passed
 ```
 
-The folder now holds the samples plus your own cases (`input_middle_row.txt`, `expected_output_middle_row.txt`, …). They stay there, and every later `cf test` runs them.
+The folder now holds the samples plus your own cases (`input_middle_row.txt`, `expected_output_middle_row.txt`, …). They stay there, and every later `cfx test` runs them.
 
 ### Target and options
 
@@ -398,7 +398,7 @@ The folder now holds the samples plus your own cases (`input_middle_row.txt`, `e
 
 | Option | Meaning |
 |--------|---------|
-| `-p CODE`, `--problem CODE` | The problem a file name belongs to, e.g. `uv run cf test brute.py -p 4A`. |
+| `-p CODE`, `--problem CODE` | The problem a file name belongs to, e.g. `uv run cfx test brute.py -p 4A`. |
 | `--only NAME` | Run a single test: `sample`, `sample 2` (quote names with spaces), or a custom test name such as `w_2`. |
 | `--timeout SECONDS` | Override the time limit. By default it's the problem's limit from `statement.md`, or `5` s if the statement has none. The header shows `(--timeout)` or `(default)` when the limit doesn't come from the statement. |
 | `-v`, `--verbose` | Also show the input and your output for passing tests. |
@@ -411,7 +411,7 @@ Tests are taken from the solution's own folder. Each `input<suffix>.txt` is pair
 |-------|----------|--------|
 | `input.txt` / `expected_output.txt` | `sample` | Codeforces (one sample) |
 | `input_2.txt` / `expected_output_2.txt` | `sample 2` | Codeforces (several samples) |
-| `input_w_2.txt` / `expected_output_w_2.txt` | `w_2` `custom` | You (`cf addtest`, or created by hand) |
+| `input_w_2.txt` / `expected_output_w_2.txt` | `w_2` `custom` | You (`cfx addtest`, or created by hand) |
 
 Samples run first, then custom tests.
 
@@ -428,7 +428,7 @@ A slow solution is allowed to run up to about twice the limit, so you can see *h
 
 Anything your program writes to **stderr** is shown under a failing test but never compared. You can leave debug prints there.
 
-**Exit codes:** `0` means every test passed, `1` means at least one failed, `2` means a usage error (bad URL, missing file, compilation error, …). You can use the exit code in scripts, e.g. `uv run cf test && git commit -am "solve 4A"`.
+**Exit codes:** `0` means every test passed, `1` means at least one failed, `2` means a usage error (bad URL, missing file, compilation error, …). You can use the exit code in scripts, e.g. `uv run cfx test && git commit -am "solve 4A"`.
 
 ### How output is compared
 
@@ -440,27 +440,27 @@ The output is compared **token by token**, so extra spaces, tabs, blank lines an
 
 In those cases a `WA` may still be a correct answer. Compare the output yourself or submit it.
 
-## `cf addtest`: add your own test cases
+## `cfx addtest`: add your own test cases
 
 ```bash
-uv run cf addtest NAME [-i TEXT | -I FILE] [-e TEXT | -E FILE] [-p CODE] [--force]
+uv run cfx addtest NAME [-i TEXT | -I FILE] [-e TEXT | -E FILE] [-p CODE] [--force]
 ```
 
-Creates `input_NAME.txt` and `expected_output_NAME.txt` and prints both files back so you can check them. From then on, `cf test` runs the new case together with the samples.
+Creates `input_NAME.txt` and `expected_output_NAME.txt` and prints both files back so you can check them. From then on, `cfx test` runs the new case together with the samples.
 
-The test goes into the problem folder you're in, or else the [current problem](#the-current-problem). To add it somewhere else, use `-p` with a code or a folder: `uv run cf addtest w_2 -p 4A -i 2 -e NO`. The first line of the output always says which problem got the test, e.g. `Added test 'w_2' to 4A (current problem, 800/4A_Watermelon)`.
+The test goes into the problem folder you're in, or else the [current problem](#the-current-problem). To add it somewhere else, use `-p` with a code or a folder: `uv run cfx addtest w_2 -p 4A -i 2 -e NO`. The first line of the output always says which problem got the test, e.g. `Added test 'w_2' to 4A (current problem, 800/4A_Watermelon)`.
 
 There are three ways to give the input and the expected output:
 
 | Situation | Command |
 |-----------|---------|
-| **One-line input and output** | `uv run cf addtest w_2 -i 2 -e NO` |
-| **Multi-line, pasted** | `uv run cf addtest middle_row`, then follow the **2 steps**: paste the input and press Enter + Ctrl-D, then paste the expected output and press Enter + Ctrl-D |
-| **From files** (big inputs, generated data) | `uv run cf addtest big -I input.txt -E output.txt` |
+| **One-line input and output** | `uv run cfx addtest w_2 -i 2 -e NO` |
+| **Multi-line, pasted** | `uv run cfx addtest middle_row`, then follow the **2 steps**: paste the input and press Enter + Ctrl-D, then paste the expected output and press Enter + Ctrl-D |
+| **From files** (big inputs, generated data) | `uv run cfx addtest big -I input.txt -E output.txt` |
 
 ### Pasting in two steps
 
-With no `-i`/`-e`/`-I`/`-E`, `cf addtest` asks for the two parts one after the other:
+With no `-i`/`-e`/`-I`/`-E`, `cfx addtest` asks for the two parts one after the other:
 
 ```
 Step 1/2. Paste the INPUT, then press Enter and Ctrl-D:
@@ -491,8 +491,8 @@ Each part can come from a different place:
 | input | `-i '2\n3'` | `-I input.txt` | if neither is given |
 | expected output | `-e YES` | `-E output.txt` | if neither is given |
 
-- **When only one part is given as a flag,** the other is read from stdin. In a terminal that's a single paste step. You can also pipe it: `uv run cf addtest big -e 42 < big_input.txt`.
-- **When piping (no terminal), give at least one part as a flag.** A keyboard signal can't separate two parts in a pipe, so `cf addtest` asks you to add `-e`/`-E` (or `-i`/`-I`) instead of guessing.
+- **When only one part is given as a flag,** the other is read from stdin. In a terminal that's a single paste step. You can also pipe it: `uv run cfx addtest big -e 42 < big_input.txt`.
+- **When piping (no terminal), give at least one part as a flag.** A keyboard signal can't separate two parts in a pipe, so `cfx addtest` asks you to add `-e`/`-E` (or `-i`/`-I`) instead of guessing.
 - **In `-i` and `-e` text,** `\n` starts a new line. For grids, pasting or `-I` is easier to read.
 
 See the [12A Super Agent walkthrough](#walkthrough-12a-super-agent-multi-line-input) for a complete example.
@@ -501,13 +501,13 @@ See the [12A Super Agent walkthrough](#walkthrough-12a-super-agent-multi-line-in
 
 - **Names** can use letters, digits, `_` and `-`, but can't be only digits, because those are reserved for the Codeforces samples (`input_2.txt`).
 - An existing test is never overwritten unless you pass `--force`.
-- For large inputs, generate them into files and use `-I`/`-E`, or write `input_<name>.txt` and `expected_output_<name>.txt` into the problem folder yourself. `cf test` picks up any such pair.
+- For large inputs, generate them into files and use `-I`/`-E`, or write `input_<name>.txt` and `expected_output_<name>.txt` into the problem folder yourself. `cfx test` picks up any such pair.
 
 ---
 
-## Solution interface (how `cf test` calls your program)
+## Solution interface (how `cfx test` calls your program)
 
-`cf test` treats your solution as a black box that **reads standard input and writes standard output**, the same way the Codeforces judge does. Your program must follow these rules:
+`cfx test` treats your solution as a black box that **reads standard input and writes standard output**, the same way the Codeforces judge does. Your program must follow these rules:
 
 1. **Read the input from stdin.** The contents of `input.txt` are piped into your program. Don't open `input.txt` yourself and don't hard-code paths.
 2. **Write the answer to stdout.** Only stdout is compared.
@@ -515,7 +515,7 @@ See the [12A Super Agent walkthrough](#walkthrough-12a-super-agent-multi-line-in
 4. **Exit with code 0.** Any other exit code is reported as `RE`.
 5. **Don't wait for interactive input or print prompts.** Writing `input("Enter n: ")` puts `Enter n: ` on stdout and gives a `WA`.
 
-In other words, `cf test` runs the equivalent of:
+In other words, `cfx test` runs the equivalent of:
 
 ```bash
 <run your program> < input.txt > actual.txt     # working directory = the problem folder
@@ -528,13 +528,13 @@ The exact command used for each language:
 |-----------|-----------|-------------|
 | `.py`   | none | `<project python> main.py` |
 | `.js`   | none | `node main.js` |
-| `.cpp`  | `g++ -std=c++17 -O2 -o .cf_build/main main.cpp` | `.cf_build/main` |
-| `.c`    | `gcc -std=c11 -O2 -o .cf_build/main main.c` | `.cf_build/main` |
-| `.java` | `javac -d .cf_build Main.java` | `java -cp .cf_build Main` |
+| `.cpp`  | `g++ -std=c++17 -O2 -o .cfx_build/main main.cpp` | `.cfx_build/main` |
+| `.c`    | `gcc -std=c11 -O2 -o .cfx_build/main main.c` | `.cfx_build/main` |
+| `.java` | `javac -d .cfx_build Main.java` | `java -cp .cfx_build Main` |
 
 > **Java:** the class that holds `main` must have the same name as the file (`Main.java` → `class Main`).
 
-Programs are compiled into `.cf_build/` inside the problem folder. Git ignores that folder.
+Programs are compiled into `.cfx_build/` inside the problem folder. Git ignores that folder.
 
 ### Templates
 
@@ -668,14 +668,14 @@ int main(void) {
 ## Typical workflow
 
 ```bash
-uv run cf fetch https://codeforces.com/contest/1950/problem/B   # now the current problem
+uv run cfx fetch https://codeforces.com/contest/1950/problem/B   # now the current problem
 $EDITOR 800/1950B_Upscaling/statement.md 800/1950B_Upscaling/main.py
-uv run cf test                       # iterate until everything is OK
-uv run cf addtest edge               # step 1: paste input + Ctrl-D, step 2: expected output + Ctrl-D
-uv run cf test brute.py              # compare against a brute-force version
-uv run cf list                       # what you've fetched and how each one stands
-uv run cf fetch <older problem url>  # make an older problem current again (nothing is downloaded)
-uv run cf rerate                     # now and then: file recent problems under their rating
+uv run cfx test                       # iterate until everything is OK
+uv run cfx addtest edge               # step 1: paste input + Ctrl-D, step 2: expected output + Ctrl-D
+uv run cfx test brute.py              # compare against a brute-force version
+uv run cfx list                       # what you've fetched and how each one stands
+uv run cfx fetch <older problem url>  # make an older problem current again (nothing is downloaded)
+uv run cfx rerate                     # now and then: file recent problems under their rating
 ```
 
 Everything runs from the repo root. You can still `cd` into a problem folder if you prefer: commands then use that problem instead of the current one.
@@ -686,27 +686,27 @@ Everything runs from the repo root. You can still `cd` into a problem folder if 
 
 1. Open the problem URL in your browser.
 2. Save the page (<kbd>Cmd</kbd>+<kbd>S</kbd> → *Webpage, HTML Only*), e.g. as `page.html`.
-3. Run `uv run cf fetch <url> --html page.html`.
+3. Run `uv run cfx fetch <url> --html page.html`.
 
 The rating and tags still come from the official API.
 
-**`No problem selected`**: nothing has been fetched yet with this version of `cf`, so there's no current problem, or `.cf_state.json` was deleted. Fetch a problem (fetching one you already have only makes it current), `cd` into a problem folder, or name one: `uv run cf test 4A`.
+**`No problem selected`**: nothing has been fetched yet with this version of `cfx`, so there's no current problem, or `.cfx_state.json` was deleted. Fetch a problem (fetching one you already have only makes it current), `cd` into a problem folder, or name one: `uv run cfx test 4A`.
 
-**`Problem 4A hasn't been fetched`**: the code doesn't match any saved problem. `uv run cf list` shows what you have.
+**`Problem 4A hasn't been fetched`**: the code doesn't match any saved problem. `uv run cfx list` shows what you have.
 
 **`The current problem … is no longer in …`**: its folder was deleted or renamed by hand. Fetch it again, or pick another problem.
 
-**`is saved in more than one place`**: the same problem exists in two rating folders, e.g. after copying a folder by hand. `cf fetch` doesn't pick one for you. Merge your solutions into a single folder, delete the other, and run it again.
+**`is saved in more than one place`**: the same problem exists in two rating folders, e.g. after copying a folder by hand. `cfx fetch` doesn't pick one for you. Merge your solutions into a single folder, delete the other, and run it again.
 
-**`No solution in … yet`**: the problem folder has no `main.*` file. Create `main.py` (or `main.cpp`, …) there, or name the file: `uv run cf test sol.cpp`.
+**`No solution in … yet`**: the problem folder has no `main.*` file. Create `main.py` (or `main.cpp`, …) there, or name the file: `uv run cfx test sol.cpp`.
 
 **`Compilation failed`**: the compiler's errors are printed. On macOS, check the `<bits/stdc++.h>` note above.
 
-**`Don't know how to run …`**: only the extensions listed in [Requirements](#requirements) are supported. Adding one means a new branch in `build_command` in `cli/runner.py`.
+**`Don't know how to run …`**: only the extensions listed in [Requirements](#requirements) are supported. Adding one means a new branch in `build_command` in `cfx/runner.py`.
 
 ## Extending the CLI
 
-- **New language:** add a branch to `build_command()` in `cli/runner.py` that returns the command to run, and compile first if the language needs it.
-- **Different comparison rules** (case-insensitive, float tolerance, …): change `outputs_match()` in `cli/runner.py`.
-- **Different folder or file naming:** see `write_problem()` and `sample_filenames()` in `cli/fetch.py`.
-- **How a command picks its problem:** `resolve_problem()` and `resolve_test_target()` in `cli/workspace.py`.
+- **New language:** add a branch to `build_command()` in `cfx/runner.py` that returns the command to run, and compile first if the language needs it.
+- **Different comparison rules** (case-insensitive, float tolerance, …): change `outputs_match()` in `cfx/runner.py`.
+- **Different folder or file naming:** see `write_problem()` and `sample_filenames()` in `cfx/fetch.py`.
+- **How a command picks its problem:** `resolve_problem()` and `resolve_test_target()` in `cfx/workspace.py`.

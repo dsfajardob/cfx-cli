@@ -1,4 +1,4 @@
-"""cf — fetch Codeforces problems and test solutions against their samples."""
+"""cfx — fetch Codeforces problems and test solutions against their samples."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         verb = "Saved" if res.status is FetchStatus.NEW else "Downloaded again"
         print(f"{verb} {res.title} (rating {rating}, {res.samples} sample(s)): {_rel(res.folder)}")
     set_current(root, res.code)
-    print(f"Current problem: {res.code}. `uv run cf test` and `uv run cf addtest` now use it from any folder.")
+    print(f"Current problem: {res.code}. `uv run cfx test` and `uv run cfx addtest` now use it from any folder.")
     return 0
 
 
@@ -61,7 +61,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     root = _root(args)
     problems = list_problems(root)
     if not problems:
-        print(f"No problems fetched yet in {root}. Start with: uv run cf fetch <url>")
+        print(f"No problems fetched yet in {root}. Start with: uv run cfx fetch <url>")
         return 0
 
     rows = []
@@ -107,7 +107,7 @@ def cmd_test(args: argparse.Namespace) -> int:
     target, source = resolve_test_target(args.target, args.problem, root)
     run = run_tests(target, args.timeout, args.only)
     code = folder_code(run.solution.parent)
-    # Outside the problem's folder, a bare `cf addtest` would hit the current problem instead.
+    # Outside the problem's folder, a bare `cfx addtest` would hit the current problem instead.
     problem_arg = f" -p {code}" if code and source is Source.ARGUMENT and Path.cwd() != run.solution.parent else ""
     print(render(run, args.verbose, note=SOURCE_NOTE[source], problem_arg=problem_arg))
     passed = sum(r.verdict is Verdict.OK for r in run.results)
@@ -166,8 +166,8 @@ def cmd_addtest(args: argparse.Namespace) -> int:
         if not sys.stdin.isatty():
             raise RunError(
                 "Piped input can only fill one part. Give the other as a flag, e.g.\n"
-                f"  uv run cf addtest {args.name} -e YES < input.txt\n"
-                f"or give both as files: uv run cf addtest {args.name} -I input.txt -E output.txt"
+                f"  uv run cfx addtest {args.name} -e YES < input.txt\n"
+                f"or give both as files: uv run cfx addtest {args.name} -I input.txt -E output.txt"
             )
         print(f"New test '{args.name}' for {code}, in 2 steps (Ctrl-C cancels, nothing is saved).\n",
               file=sys.stderr)
@@ -184,7 +184,7 @@ def cmd_addtest(args: argparse.Namespace) -> int:
     print(f"Added test '{args.name}' to {code}{where}")
     print("\n".join(_preview(inp) + _preview(exp)))
     target = "" if source is not Source.ARGUMENT else f" {code}"
-    print(f"Run it: uv run cf test{target} --only {args.name}   (or all tests: uv run cf test{target})")
+    print(f"Run it: uv run cfx test{target} --only {args.name}   (or all tests: uv run cfx test{target})")
     return 0
 
 
@@ -217,7 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--root", help="folder holding the <rating> folders "
                                        "(default: the repo root, found from the current folder)")
 
-    parser = argparse.ArgumentParser(prog="cf", description=__doc__)
+    parser = argparse.ArgumentParser(prog="cfx", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
     f = sub.add_parser("fetch", parents=[common],
@@ -235,10 +235,10 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Which problem is tested (first match wins):\n"
-            "  cf test 4A | cf test 800/4A_Watermelon | cf test path/to/sol.cpp   named explicitly\n"
-            "  cf test            inside a problem folder: that problem\n"
-            "  cf test            anywhere else: the current problem (last fetched)\n"
-            "  cf test brute.py   a file of the problem chosen as above (or with -p 4A)"
+            "  cfx test 4A | cfx test 800/4A_Watermelon | cfx test path/to/sol.cpp   named explicitly\n"
+            "  cfx test            inside a problem folder: that problem\n"
+            "  cfx test            anywhere else: the current problem (last fetched)\n"
+            "  cfx test brute.py   a file of the problem chosen as above (or with -p 4A)"
         ),
     )
     t.add_argument("target", nargs="?",
@@ -257,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "problem you're in, or else the current problem (last fetched).",
         epilog=(
             "Without flags it asks in two steps; Ctrl-D ends each one:\n\n"
-            "  $ uv run cf addtest middle\n"
+            "  $ uv run cfx addtest middle\n"
             "  Step 1/2. Paste the INPUT, then press Enter and Ctrl-D:\n"
             "  X..\n  ...\n  ..X\n  <Ctrl-D>\n"
             "  Step 2/2. Paste the EXPECTED OUTPUT, then press Enter and Ctrl-D:\n"

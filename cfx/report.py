@@ -175,5 +175,5 @@ def render(run: TestRun, verbose: bool = False, note: str = "", problem_arg: str
         out.append(paint(f"{len(run.results)}/{len(run.results)} passed", Verdict.OK))
         if all(r.test.sample for r in run.results):
             out.append(paint("Samples only cover a few cases: add your own with "
-                             f"`uv run cf addtest <name>{problem_arg}` (paste the input, Ctrl-D, then the expected output, Ctrl-D).", "dim"))
+                             f"`uv run cfx addtest <name>{problem_arg}` (paste the input, Ctrl-D, then the expected output, Ctrl-D).", "dim"))
     return "\n".join(out)

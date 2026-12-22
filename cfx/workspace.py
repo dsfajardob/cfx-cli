@@ -12,7 +12,7 @@ from pathlib import Path
 from .fetch import UNRATED, find_saved, saved_title
 from .runner import LANGUAGES, RunError, find_tests
 
-STATE_FILE = ".cf_state.json"
+STATE_FILE = ".cfx_state.json"
 ROOT_MARKERS = (STATE_FILE, "pyproject.toml")
 CODE = re.compile(r"^(\d+)([A-Za-z]\d*)$")  # 4A, 1950B, 2297D2
 
@@ -22,7 +22,7 @@ CODE = re.compile(r"^(\d+)([A-Za-z]\d*)$")  # 4A, 1950B, 2297D2
 # --------------------------------------------------------------------------- #
 
 def find_root(start: Path | None = None) -> Path:
-    """The nearest folder (from `start` upwards) holding .cf_state.json or pyproject.toml."""
+    """The nearest folder (from `start` upwards) holding .cfx_state.json or pyproject.toml."""
     here = (start or Path.cwd()).resolve()
     for folder in (here, *here.parents):
         if any((folder / marker).is_file() for marker in ROOT_MARKERS):
@@ -169,7 +169,7 @@ def _by_code(root: Path, code: str) -> Path:
     normalised = f"{m.group(1)}{m.group(2).upper()}"
     saved = find_saved(root, normalised)
     if not saved:
-        raise RunError(f"Problem {normalised} hasn't been fetched. See `cf list` for the ones you have.")
+        raise RunError(f"Problem {normalised} hasn't been fetched. See `cfx list` for the ones you have.")
     return saved[0]
 
 
@@ -188,8 +188,8 @@ def resolve_problem(problem: str | None, root: Path) -> tuple[Path, Source]:
     current = get_current(root)
     if current is None:
         raise RunError(
-            "No problem selected. Fetch one (`cf fetch <url>` makes it the current problem), "
-            "cd into a problem folder, or name it: `cf test 4A`."
+            "No problem selected. Fetch one (`cfx fetch <url>` makes it the current problem), "
+            "cd into a problem folder, or name it: `cfx test 4A`."
         )
     saved = find_saved(root, current)
     if not saved:
@@ -198,7 +198,7 @@ def resolve_problem(problem: str | None, root: Path) -> tuple[Path, Source]:
 
 
 def resolve_test_target(target: str | None, problem: str | None, root: Path) -> tuple[Path, Source]:
-    """What `cf test` runs: a path, a problem code, or a file inside the selected problem."""
+    """What `cfx test` runs: a path, a problem code, or a file inside the selected problem."""
     if target and problem is None:
         path = Path(target)
         if path.exists():
